@@ -53,6 +53,7 @@ export type HardwareSynth = {
   controls: HardwareControl[];
   shortcuts: HardwareShortcut[];
   recipes: HardwareRecipe[];
+  softwareLinks?: { name: string; url: string; description: string; badge?: string }[];
   variants?: HardwareVariant[];
   labPatch?: SynthPatch;
 };
@@ -60,6 +61,10 @@ export type HardwareSynth = {
 export const HARDWARE_SYNTHS: HardwareSynth[] = [
   {
     id: 'volca-drum',
+    softwareLinks: [
+      { name: 'Synthmata', url: 'https://synthmata.com/volca-drum/', description: 'Editor web MIDI gratuito que funciona en el navegador.', badge: 'Editor MIDI' },
+      { name: 'Korg Volca Drum Manual / Support', url: 'https://www.korg.com/us/support/download/product/0/809/', description: 'Manuales, documentos y descargas oficiales de Korg.', badge: 'Oficial' },
+    ],
     imageUrl: './synths/volca-drum.png',
     name: 'Volca Drum',
     brand: 'Korg',
@@ -268,6 +273,10 @@ export const HARDWARE_SYNTHS: HardwareSynth[] = [
 
   {
     id: 'digitakt-v2',
+    softwareLinks: [
+      { name: 'Elektron Overbridge', url: 'https://www.elektron.se/explore/overbridge', description: 'Integración con DAW y audio/MIDI por USB.', badge: 'Integración DAW' },
+      { name: 'Elektron Transfer', url: 'https://www.elektron.se/support-downloads/digitakt-ii', description: 'Gestión de samples, presets y firmware.', badge: 'Samples y firmware' },
+    ],
     imageUrl: './synths/digitakt-ii.png',
     name: 'Digitakt II (v2)',
     brand: 'Elektron',
@@ -500,6 +509,9 @@ export const HARDWARE_SYNTHS: HardwareSynth[] = [
 
   {
     id: 'td3-acid',
+    softwareLinks: [
+      { name: 'Behringer SynthTribe', url: 'https://www.behringer.com/downloads.html', description: 'Editor de patrones y secuenciador, además de actualización de firmware.', badge: 'Editor y firmware' },
+    ],
     imageUrl: './synths/behringer-td3.png',
     name: 'TD-3-AM (Acid Bass)',
     brand: 'Behringer',
@@ -759,6 +771,9 @@ export const HARDWARE_SYNTHS: HardwareSynth[] = [
 
   {
     id: 'pocket-operator',
+    softwareLinks: [
+      { name: 'Teenage Engineering PO Guides', url: 'https://teenage.engineering/guides', description: 'Manuales interactivos y guía de sync/backup de audio.', badge: 'Guías oficiales' },
+    ],
     imageUrl: './synths/po/po-33.webp',
     name: 'Pocket Operator',
     brand: 'Teenage Engineering',

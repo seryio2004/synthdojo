@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { playHardwareDemo, stopHardwareDemo } from '../audio/hardwareDemos';
 import { RealMachineBench } from '../components/replicas/RealMachineBench';
+import { HardwareBridgeBanner } from '../components/HardwareBridgeBanner';
 import {
   HARDWARE_SYNTHS,
   type HardwareControl,
@@ -149,6 +150,8 @@ export function HardwareScreen({
           </p>
         </div>
       </header>
+
+      <HardwareBridgeBanner />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14 }}>
         {localizedSynths.map((item) => {
@@ -601,6 +604,33 @@ export function HardwareScreen({
           </div>
         </section>
       </div>
+
+      {synth.softwareLinks?.length ? (
+        <section className="panel" aria-labelledby="hardware-software-heading" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Cpu size={16} />
+            <span className="legend" id="hardware-software-heading">{t('Software y utilidades', 'Software & utilities')}</span>
+          </div>
+          <div className="grid-2" style={{ gap: 10 }}>
+            {synth.softwareLinks.map((link) => (
+              <a
+                key={link.url}
+                className="sunken"
+                href={link.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 6, color: 'inherit', textDecoration: 'none' }}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <strong>{link.name}</strong>
+                  {link.badge && <span className="badge">{link.badge}</span>}
+                </span>
+                <span style={{ fontSize: 13, color: 'var(--muted)' }}>{link.description}</span>
+              </a>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

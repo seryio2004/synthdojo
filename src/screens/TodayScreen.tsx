@@ -2,6 +2,7 @@ import { Cpu, Flame, Headphones, Play, Sliders, Sparkles, Target } from 'lucide-
 import { difficultyLabel, LEARN_MODULES, REPLICA_EXERCISES } from '../core/exercises';
 import { useI18n } from '../core/i18n';
 import type { DojoState } from '../core/progressStore';
+import { HardwareBridgeBanner } from '../components/HardwareBridgeBanner';
 
 export type NavTab = 'today' | 'lab' | 'replica' | 'hardware' | 'learn' | 'progress';
 
@@ -65,6 +66,8 @@ export function TodayScreen({
           </div>
         </div>
       </header>
+
+      <HardwareBridgeBanner />
 
       {/* Reto principal del día */}
       <section
