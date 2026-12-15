@@ -13,6 +13,7 @@ import {
 import { synthEngine } from '../audio/synthEngine';
 import { Oscilloscope } from '../components/Oscilloscope';
 import { PianoKeyboard } from '../components/PianoKeyboard';
+import { EarTraining } from '../components/replicas/EarTraining';
 import { SynthPanel } from '../components/SynthPanel';
 import { difficultyLabel, REPLICA_EXERCISES, type ReplicaExercise } from '../core/exercises';
 import { useI18n } from '../core/i18n';
@@ -39,6 +40,7 @@ export function ReplicaScreen({
   onRecordAttempt: (exerciseId: string, score: number, passed: boolean, xp: number) => void;
 }) {
   const { locale, t } = useI18n();
+  const [earTraining, setEarTraining] = useState(false);
   const [selected, setSelected] = useState<ReplicaExercise | null>(() =>
     initialExerciseId ? REPLICA_EXERCISES.find((e) => e.id === initialExerciseId) ?? null : null,
   );
@@ -46,10 +48,17 @@ export function ReplicaScreen({
   useEffect(() => {
     if (initialExerciseId) {
       const found = REPLICA_EXERCISES.find((e) => e.id === initialExerciseId);
-      if (found) setSelected(found);
+      if (found) {
+        setEarTraining(false);
+        setSelected(found);
+      }
       onClearInitial();
     }
   }, [initialExerciseId, onClearInitial]);
+
+  if (earTraining) {
+    return <EarTraining onBack={() => { synthEngine.stopPhrase(); setEarTraining(false); }} />;
+  }
 
   if (selected) {
     return (
@@ -89,6 +98,14 @@ export function ReplicaScreen({
           </p>
         </div>
       </header>
+
+      <section className="panel">
+        <h2 className="h2">{t('Ear Training rápido', 'Quick ear training')}</h2>
+        <p className="subtitle">{t('10 preguntas para reconocer ondas, filtros, resonancia y velocidad del LFO.', '10 questions to recognize waveforms, filters, resonance, and LFO speed.')}</p>
+        <button type="button" className="btn btn-primary" onClick={() => setEarTraining(true)}>
+          <Ear size={16} /> {t('Iniciar ronda', 'Start round')}
+        </button>
+      </section>
 
       <div className="grid-2">
         {REPLICA_EXERCISES.map((ex) => {
