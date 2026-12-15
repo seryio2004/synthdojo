@@ -836,3 +836,21 @@ button.panel-tight:hover {
   border-color: #111111;
   transform: translate(-1px, -1px);
 }
+
+.lab-controls {
+  display: grid;
+  gap: 10px;
+}
+
+.lab-control-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lab-field {
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px;
+}

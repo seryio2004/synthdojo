@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { I18nProvider, type Locale } from './core/i18n';
 import { INIT_PATCH, type SynthPatch } from './core/patch';
+import { decodePatch } from './core/patchStorage';
 import {
   loadDojoState,
   recordExerciseAttempt,
@@ -38,8 +39,12 @@ const NAV_ITEMS: { id: NavTab; labelEs: string; labelEn: string; icon: typeof Ca
 
 export default function App() {
   const [state, setState] = useState<DojoState>(loadDojoState);
-  const [tab, setTab] = useState<NavTab>('today');
-  const [labPatch, setLabPatch] = useState<SynthPatch>({ ...INIT_PATCH });
+  const [sharedPatch] = useState(() => {
+    const encoded = new URLSearchParams(window.location.search).get('patch');
+    return encoded ? decodePatch(encoded) : null;
+  });
+  const [tab, setTab] = useState<NavTab>(sharedPatch ? 'lab' : 'today');
+  const [labPatch, setLabPatch] = useState<SynthPatch>(() => sharedPatch ?? { ...INIT_PATCH });
   const [pendingExerciseId, setPendingExerciseId] = useState<string | null>(null);
 
   useEffect(() => {

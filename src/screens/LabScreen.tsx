@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Dice5, RotateCcw, Volume2 } from 'lucide-react';
 import { synthEngine } from '../audio/synthEngine';
 import { Oscilloscope } from '../components/Oscilloscope';
+import { PatchLibrary } from '../components/PatchLibrary';
 import { PianoKeyboard } from '../components/PianoKeyboard';
 import { SynthPanel } from '../components/SynthPanel';
 import { useI18n } from '../core/i18n';
@@ -146,6 +147,8 @@ export function LabScreen({
           <Oscilloscope getAnalyser={() => synthEngine.getAnalyser()} height={92} />
         </div>
       </div>
+
+      <PatchLibrary patch={patch} activeId={activePresetId} onLoad={loadPreset} />
 
       <SynthPanel patch={patch} onChange={updatePatch} />
 
