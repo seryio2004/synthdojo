@@ -854,3 +854,30 @@ button.panel-tight:hover {
   max-width: 100%;
   padding: 8px;
 }
+
+.sequencer-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(62px, 1fr));
+  gap: 6px;
+}
+
+.sequencer-step {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  padding: 5px;
+}
+
+.sequencer-step .chip {
+  justify-content: center;
+}
+
+.sequencer-step select {
+  padding: 3px;
+  font-size: 13px;
+}
+
+.sequencer-playing {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}

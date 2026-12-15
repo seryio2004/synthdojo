@@ -4,6 +4,7 @@ import { synthEngine } from '../audio/synthEngine';
 import { Oscilloscope } from '../components/Oscilloscope';
 import { PatchLibrary } from '../components/PatchLibrary';
 import { PianoKeyboard } from '../components/PianoKeyboard';
+import { StepSequencer } from '../components/StepSequencer';
 import { SynthPanel } from '../components/SynthPanel';
 import { useI18n } from '../core/i18n';
 import { INIT_PATCH, PRESETS, type SynthPatch, type WaveType } from '../core/patch';
@@ -151,6 +152,8 @@ export function LabScreen({
       <PatchLibrary patch={patch} activeId={activePresetId} onLoad={loadPreset} />
 
       <SynthPanel patch={patch} onChange={updatePatch} />
+
+      <StepSequencer patch={patch} />
 
       <div className="panel-tight">
         <PianoKeyboard
