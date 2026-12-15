@@ -42,6 +42,8 @@ export function HardwareScreen({
   const [query, setQuery] = useState('');
   const [benchRunning, setBenchRunning] = useState(true);
   const [liveStep, setLiveStep] = useState(0);
+  const [quiz, setQuiz] = useState<{ ids: string[]; index: number; score: number; answer: string | null } | null>(null);
+  useEffect(() => { setQuiz(null); }, [synthId, variantId, locale]);
   const [demoPlaying, setDemoPlaying] = useState(false);
   const [audioError, setAudioError] = useState('');
   useEffect(() => {
@@ -116,6 +118,12 @@ export function HardwareScreen({
       );
     });
   }, [synth, activeSection, query]);
+
+  const quizTarget = quiz ? synth.controls.find(c => c.id === quiz.ids[quiz.index]) : undefined;
+  const answerQuiz = (id: string) => {
+    if (!quiz || !quizTarget || quiz.answer) return;
+    setQuiz({ ...quiz, answer: id, score: quiz.score + Number(id === quizTarget.id) });
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
@@ -202,6 +210,27 @@ export function HardwareScreen({
         </div>
       )}
 
+      <section className="panel-tight" aria-label="Quiz de la máquina">
+        <div className="chip-row">
+          <button type="button" className="btn btn-primary" onClick={() => {
+            stopHardwareDemo();
+            setQuiz({ ids: [...synth.controls].sort(() => Math.random() - 0.5).slice(0, 5).map(c => c.id), index: 0, score: 0, answer: null });
+          }}>{quiz ? 'Reiniciar Quiz' : 'Modo Quiz'}</button>
+          {quiz && <button type="button" className="btn" onClick={() => setQuiz(null)}>Salir del Quiz</button>}
+        </div>
+        {quiz && <div aria-live="polite">
+          {quizTarget ? <>
+            <p className="legend">Pregunta {quiz.index + 1} / {quiz.ids.length} · {quiz.score} aciertos</p>
+            <p>Encuentra el control que cumple esta función: <strong>{quizTarget.summary}</strong></p>
+            <p>Responde directamente sobre la réplica.</p>
+            {quiz.answer && <>
+              <p>{quiz.answer === quizTarget.id ? '¡Correcto!' : `Incorrecto. La respuesta es ${quizTarget.label}.`} Verde: respuesta correcta. Rojo: selección incorrecta.</p>
+              <button type="button" className="btn" onClick={() => setQuiz({ ...quiz, index: quiz.index + 1, answer: null })}>Continuar</button>
+            </>}
+          </> : <p>Puntuación final: {quiz.score} / {quiz.ids.length}. Puedes reiniciar para practicar otra ronda.</p>}
+        </div>}
+      </section>
+
       <div
         style={{
           display: 'grid',
@@ -252,8 +281,9 @@ export function HardwareScreen({
 
           <RealMachineBench
             synth={synth}
-            selectedId={selectedControl.id}
-            onSelect={setSelectedControlId}
+            selectedId={quiz ? '' : selectedControl.id}
+            feedback={quiz?.answer && quizTarget ? { correctId: quizTarget.id, answerId: quiz.answer } : undefined}
+            onSelect={quiz ? answerQuiz : setSelectedControlId}
             liveStep={liveStep}
             running={benchRunning}
           />
@@ -280,7 +310,7 @@ export function HardwareScreen({
           </div>
         </div>
 
-        <aside className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 14, justifyContent: 'space-between' }}>
+        <aside hidden={!!quiz} className="panel" style={{ display: quiz ? 'none' : 'flex', flexDirection: 'column', gap: 14, justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span className="badge" style={{ background: 'var(--acid)', color: '#111111', borderColor: '#111111' }}>

@@ -97,3 +97,14 @@
 @media (prefers-reduced-motion: reduce) {
   .machine-led { animation: none; }
 }
+.machine-hud .machine-control[data-result=correct] {
+  border: 3px solid #65ef93;
+  background: #21b45266;
+  box-shadow: 0 0 12px #65ef93;
+}
+.machine-hud .machine-control[data-result=wrong] {
+  border: 3px solid #ff6b6b;
+  background: #ed303066;
+  box-shadow: 0 0 12px #ff6b6b;
+}
+.machine-control[data-result] span { display: block; }
