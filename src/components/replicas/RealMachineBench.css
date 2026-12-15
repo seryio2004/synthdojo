@@ -1,0 +1,91 @@
+.machine-bench {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #111;
+}
+.machine-bench img { width: 100%; height: auto; display: block; }
+.machine-hud {
+  position: absolute;
+  inset: 0;
+  color: white;
+  font: 600 clamp(8px, 1.4cqw, 11px)/1.3 monospace;
+  letter-spacing: .06em;
+}
+.machine-camera, .machine-angle, .machine-toggle {
+  position: absolute;
+  left: 2%;
+  padding: 4px 7px;
+  background: #101113c9;
+  border-radius: 3px;
+}
+.machine-camera { top: 3%; }
+.machine-camera::before { content: '● '; color: #ff554d; }
+.machine-angle { bottom: 3%; }
+.machine-toggle {
+  top: 3%;
+  left: auto;
+  right: 2%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #ffffff50;
+  color: inherit;
+  font: inherit;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.machine-toggle[aria-pressed=true] { color: #D8FF3E; }
+.machine-control {
+  position: absolute;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.machine-hud[data-guides=true] .machine-control {
+  border-color: #ffffff59;
+  box-shadow: 0 0 0 1px #0002;
+}
+.machine-control span {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 5px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 35cqw;
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: #D8FF3E;
+  color: #111;
+  font: 700 clamp(8px, 1.45cqw, 12px)/1.2 monospace;
+  pointer-events: none;
+}
+.machine-hud .machine-control:is(:hover, :focus-visible, [aria-pressed=true]) {
+  border-color: #D8FF3E;
+  background: #d8ff3e12;
+  box-shadow: 0 0 9px #d8ff3e66;
+}
+.machine-control:is(:hover, :focus-visible, [aria-pressed=true]) span { display: block; }
+.machine-hud:has(.machine-control:is(:hover, :focus-visible)) .machine-control:not(:hover, :focus-visible) span {
+  display: none;
+}
+.machine-led {
+  position: absolute;
+  pointer-events: none;
+  width: max(5px, 1.1%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #ffe1af;
+  box-shadow: 0 0 3px 2px #ff431c, 0 0 12px 4px #ff2600;
+  mix-blend-mode: screen;
+  transform: translate(-50%, -50%);
+  animation: machine-pulse 145ms ease-out both;
+}
+@keyframes machine-pulse { to { opacity: .63; } }
+@media (prefers-reduced-motion: reduce) {
+  .machine-led { animation: none; }
+}

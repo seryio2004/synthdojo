@@ -1,0 +1,12 @@
+services:
+  synthdojo:
+    build: .
+    container_name: synthdojo
+    restart: unless-stopped
+    ports:
+      - "8091:80"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
