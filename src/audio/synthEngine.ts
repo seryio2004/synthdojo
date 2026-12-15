@@ -23,7 +23,7 @@ function makeDriveCurve(amount: number): Float32Array<ArrayBuffer> {
   return curve;
 }
 
-type NoteSource = 'keyboard' | 'sequencer';
+type NoteSource = 'keyboard' | 'sequencer' | 'midi';
 
 type ActiveVoice = {
   osc1: OscillatorNode;
