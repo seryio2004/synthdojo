@@ -796,3 +796,43 @@ button.panel-tight:hover {
   border-right: 1.5px solid #111111;
   transition: width 0.25s ease;
 }
+
+/* Pie de página brutalista — Powered by SRM Labs */
+.app-footer {
+  margin-top: 40px;
+  padding-top: 18px;
+  border-top: 2px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.powered-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 2px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--fg);
+  text-decoration: none;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  box-shadow: var(--shadow-hard-sm);
+  transition: background 0.12s ease, color 0.12s ease, transform 0.08s ease;
+}
+
+.powered-link strong {
+  font-weight: 700;
+}
+
+.powered-link:hover {
+  background: var(--acid);
+  color: #111111;
+  border-color: #111111;
+  transform: translate(-1px, -1px);
+}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  ArrowUpRight,
   BookOpen,
   Calendar,
   Cpu,
@@ -128,6 +129,22 @@ export default function App() {
         {tab === 'progress' && (
           <ProgressScreen state={state} onOpenExercise={openExercise} />
         )}
+
+        <footer className="app-footer">
+          <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
+            SYNTHDOJO · OÍDO &amp; SÍNTESIS
+          </span>
+          <a
+            href="https://srm.continuousdisintegration.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="powered-link"
+          >
+            <span>POWERED BY</span>
+            <strong>SRM LABS</strong>
+            <ArrowUpRight size={14} />
+          </a>
+        </footer>
       </main>
 
       {/* Navegación inferior en móvil */}
