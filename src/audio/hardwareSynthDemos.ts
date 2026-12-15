@@ -1,6 +1,6 @@
 import type { HardwareControl } from '../core/hardwareGuides';
 
-export type HardwareDemoFamily = 'fm' | 'wavetable' | 'poly' | 'sh101' | 'op1' | 'crave' | 'ct';
+export type HardwareDemoFamily = 'fm' | 'wavetable' | 'poly' | 'sh101' | 'op1' | 'crave' | 'ct' | 'electribe';
 
 export function hardwareDemoFamily(controlId: string): HardwareDemoFamily | undefined {
   if (controlId.startsWith('fm1-')) return 'fm';
@@ -10,6 +10,7 @@ export function hardwareDemoFamily(controlId: string): HardwareDemoFamily | unde
   if (controlId.startsWith('op1-')) return 'op1';
   if (controlId.startsWith('crv-')) return 'crave';
   if (controlId.startsWith('ct-')) return 'ct';
+  if (controlId.startsWith('elc-')) return 'electribe';
 }
 
 /** Educational timbres, not models or recordings of these instruments. All paths
@@ -199,6 +200,33 @@ export function scheduleSynthDemo(ctx: AudioContext, output: GainNode, control: 
         const depth = track(ctx.createGain());
         lfo.frequency.value = 2.5; depth.gain.value = 120;
         lfo.connect(depth).connect(osc.detune);
+        lfo.start(time); lfo.stop(time + 0.3);
+      }
+    }
+  } else if (family === 'electribe') {
+    duration = 3.5;
+    const bass = [55, 55, 110, 65.41, 55, 82.41, 73.42, 65.41];
+    for (let i = 0; i < 8; i++) {
+      const time = start + i * 0.38;
+      if (i % 2 === 0) {
+        const { osc, filter } = voice(52, time, 0.2, 'sine', 0.52, 0.002);
+        osc.frequency.exponentialRampToValueAtTime(34, time + 0.14);
+        filter.frequency.value = 260;
+      } else {
+        const { osc } = voice(2400, time, 0.055, 'square', 0.12, 0.001);
+        osc.frequency.exponentialRampToValueAtTime(900, time + 0.05);
+      }
+      const { amp, filter } = voice(bass[i], time, 0.3, /osc|pitch/.test(control.id) ? 'square' : 'sawtooth', 0.22, /attack/.test(control.id) ? 0.06 : 0.008);
+      filter.type = /filter-mode/.test(control.id) ? 'bandpass' : 'lowpass';
+      filter.Q.value = /cutoff|resonance|eg-int|touch/.test(control.id) ? 10 : 4;
+      filter.frequency.setValueAtTime(/cutoff|eg-int/.test(control.id) ? 320 : 800, time);
+      filter.frequency.exponentialRampToValueAtTime(/cutoff|resonance|touch|ifx|mfx/.test(control.id) ? 2600 : 1200, time + 0.18);
+      if (/touch|mfx|ifx|jump|transport/.test(control.id)) addEcho(amp, 0.19, 0.28);
+      if (/mod|touch/.test(control.id)) {
+        const lfo = track(ctx.createOscillator());
+        const depth = track(ctx.createGain());
+        lfo.frequency.value = 4; depth.gain.value = 160;
+        lfo.connect(depth).connect(filter.frequency);
         lfo.start(time); lfo.stop(time + 0.3);
       }
     }

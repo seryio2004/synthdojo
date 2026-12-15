@@ -40,7 +40,7 @@ export type HardwareVariant = {
 };
 
 export type HardwareSynth = {
-  id: 'volca-drum' | 'digitakt-v2' | 'td3-acid' | 'pocket-operator' | 'mvave-fm1' | 'arturia-microfreak' | 'korg-minilogue-xd' | 'roland-s1' | 'teenage-op1-field' | 'behringer-crave' | 'novation-circuit-tracks';
+  id: 'volca-drum' | 'digitakt-v2' | 'td3-acid' | 'pocket-operator' | 'mvave-fm1' | 'arturia-microfreak' | 'korg-minilogue-xd' | 'roland-s1' | 'teenage-op1-field' | 'behringer-crave' | 'novation-circuit-tracks' | 'korg-electribe';
   name: string;
   brand: string;
   aka: string;

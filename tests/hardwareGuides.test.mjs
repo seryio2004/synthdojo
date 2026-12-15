@@ -6,7 +6,7 @@ import { loadCore } from './load-core.mjs';
 const { HARDWARE_SYNTHS } = loadCore('hardwareGuides');
 const { HARDWARE_RECIPES } = loadCore('hardwareRecipes');
 const { hardwareDemoFamily } = loadCore('../audio/hardwareSynthDemos');
-const additions = ['mvave-fm1', 'arturia-microfreak', 'korg-minilogue-xd', 'roland-s1', 'teenage-op1-field', 'behringer-crave', 'novation-circuit-tracks'];
+const additions = ['mvave-fm1', 'arturia-microfreak', 'korg-minilogue-xd', 'roland-s1', 'teenage-op1-field', 'behringer-crave', 'novation-circuit-tracks', 'korg-electribe'];
 
 test('every guided recipe can select its controls on the matching machine', () => {
   assert.equal(new Set(HARDWARE_SYNTHS.map(s => s.id)).size, HARDWARE_SYNTHS.length);

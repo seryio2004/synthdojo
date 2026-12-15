@@ -44,6 +44,11 @@ function ledPosition(id: HardwareSynth['id'], step: number) {
       const row = Math.floor(step / 8);
       return { x: 16.9 + col * 8.35, y: 56.6 + row * 9.8 };
     }
+    case 'korg-electribe': {
+      const col = step % 8;
+      const row = Math.floor(step / 8);
+      return { x: 34.7 + col * 7.3, y: 66.8 + row * 12.0 };
+    }
   }
 }
 

@@ -32,6 +32,7 @@ const DIMENSIONS: Record<HardwareSynth['id'], { es: string; en: string }> = {
   'teenage-op1-field': { es: '300 × 120 × 20 MM · ESCALA REAL', en: '300 × 120 × 20 MM · TRUE SCALE' },
   'behringer-crave': { es: '320 × 164 × 47 MM · ESCALA REAL', en: '320 × 164 × 47 MM · TRUE SCALE' },
   'novation-circuit-tracks': { es: '240 × 210 × 45 MM · ESCALA REAL', en: '240 × 210 × 45 MM · TRUE SCALE' },
+  'korg-electribe': { es: '339 × 189 × 45 MM · ESCALA REAL', en: '339 × 189 × 45 MM · TRUE SCALE' },
   'volca-drum': { es: '193 × 115 × 39 MM · ESCALA REAL', en: '193 × 115 × 39 MM · TRUE SCALE' },
   'digitakt-v2': { es: '215 × 176 × 63 MM · ESCALA REAL', en: '215 × 176 × 63 MM · TRUE SCALE' },
   'td3-acid': { es: '305 × 165 × 56 MM · ESCALA REAL', en: '305 × 165 × 56 MM · TRUE SCALE' },

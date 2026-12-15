@@ -187,4 +187,20 @@ export const HARDWARE_RECIPES: Record<HardwareSynth['id'], GuidedRecipe[]> = {
       { controlId: 'ct-volume', instruction: 'Ajusta el volumen general para escuchar el resultado sin saturar.' },
     ] },
   ],
+  'korg-electribe': [
+    { title: 'Base rítmica y bajo ácido en 16 pasos', steps: [
+      { controlId: 'elc-trigger-seq', instruction: 'Pulsa TRIGGER para elegir el bombo y cambia a SEQUENCER para programar pasos 1, 5, 9 y 13.' },
+      { controlId: 'elc-osc-type', instruction: 'Selecciona una parte de sinte y gira OSCILLATOR para elegir una onda de sierra.' },
+      { controlId: 'elc-kbd-chord', instruction: 'Pulsa KEYBOARD y graba una línea de bajo sencilla con los 16 pads.' },
+      { controlId: 'elc-cutoff', instruction: 'Activa LPF, baja CUTOFF y sube RESONANCE y EG INT para dar carácter ácido.' },
+      { controlId: 'elc-transport', instruction: 'Pulsa PLAY y luego REC para grabar un barrido de filtro en tiempo real.' },
+    ] },
+    { title: 'Break en directo con Touch Pad y Step Jump', steps: [
+      { controlId: 'elc-mfx-send', instruction: 'Activa MFX SEND en las partes de sinte y platos, dejando el bombo seco.' },
+      { controlId: 'elc-touch-modes', instruction: 'Pulsa MASTER FX (y MFX HOLD si quieres congelar el efecto).' },
+      { controlId: 'elc-touchpad', instruction: 'Desliza el dedo por el Touch Pad X/Y para abrir un break de filtro o delay.' },
+      { controlId: 'elc-jump-set', instruction: 'Cambia a STEP JUMP y mantén dos pads seguidos para hacer un redoble antes del drop.' },
+      { controlId: 'elc-part-mute-erase', instruction: 'Usa PART MUTE para quitar y devolver el bombo justo al entrar el compás 1.' },
+    ] },
+  ],
 };

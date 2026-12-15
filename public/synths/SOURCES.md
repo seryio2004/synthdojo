@@ -13,6 +13,7 @@ Las coordenadas de los hotspots corresponden a estos archivos sin recortar.
 | teenage-op1-field.png | 1813 × 674 | Foto oficial cenital del OP-1 Field de teenage.engineering (recortada de la image WebP 2048×2048 del producto) | https://teenage.engineering/products/op-1/field |
 | behringer-crave.png | 2000 × 1145 | https://www.behringer.com/en/products/0718-AAJ (Image_BE_0718-AAJ_CRAVE_Top_XL.png) | https://www.behringer.com/en/products/0718-AAJ |
 | novation-circuit-tracks.png | 2086 × 1828 | https://cdn11.bigcommerce.com/s-itgb7ssiy1/products/236/images/978/Circuit-Tracks-Straight-Top-2400-2400__37882.1754573547.386.513.png?c=1 (render oficial 2400×2400 recortado) | https://novationmusic.com/products/circuit-tracks |
+| korg-electribe.png | 1200 × 700 | https://cdn.korg.com/us/products/upload/6e85f20de5e11ede90b39fc89baad6c8.png | https://www.korg.com/us/products/dj/electribe/ |
 
 ## Referencias de controles y atajos
 
