@@ -1,4 +1,5 @@
 import type { HardwareControl } from '../core/hardwareGuides';
+import { hardwareDemoFamily, scheduleSynthDemo } from './hardwareSynthDemos';
 
 let context: AudioContext | undefined;
 let active: GainNode | undefined;
@@ -20,6 +21,17 @@ export async function playHardwareDemo(control: HardwareControl): Promise<void> 
   output.gain.value = 0.22;
   output.connect(ctx.destination);
   active = output;
+  if (hardwareDemoFamily(control.id)) {
+    const demo = scheduleSynthDemo(ctx, output, control);
+    try {
+      await new Promise<void>(resolve => window.setTimeout(resolve, demo.duration * 1000));
+    } finally {
+      demo.cleanup();
+      output.disconnect();
+      if (active === output) active = undefined;
+    }
+    return;
+  }
   const key = `${control.id} ${control.label}`.toLowerCase();
   const resonator = /waveguide|send|comb|reso|fx/.test(key);
   const acid = /td3|slide|accent/.test(key);

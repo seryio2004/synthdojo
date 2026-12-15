@@ -25,6 +25,10 @@ import { useI18n } from '../core/i18n';
 import type { SynthPatch } from '../core/patch';
 
 const DIMENSIONS: Record<HardwareSynth['id'], { es: string; en: string }> = {
+  'mvave-fm1': { es: '161,5 × 96,5 × 28,6 MM · ESCALA REAL', en: '161.5 × 96.5 × 28.6 MM · TRUE SCALE' },
+  'arturia-microfreak': { es: '311 × 233 × 55 MM · ESCALA REAL', en: '311 × 233 × 55 MM · TRUE SCALE' },
+  'korg-minilogue-xd': { es: '500 × 300 × 85 MM · ESCALA REAL', en: '500 × 300 × 85 MM · TRUE SCALE' },
+  'roland-s1': { es: '188 × 106 × 36,2 MM · ESCALA REAL', en: '188 × 106 × 36.2 MM · TRUE SCALE' },
   'volca-drum': { es: '193 × 115 × 39 MM · ESCALA REAL', en: '193 × 115 × 39 MM · TRUE SCALE' },
   'digitakt-v2': { es: '215 × 176 × 63 MM · ESCALA REAL', en: '215 × 176 × 63 MM · TRUE SCALE' },
   'td3-acid': { es: '305 × 165 × 56 MM · ESCALA REAL', en: '305 × 165 × 56 MM · TRUE SCALE' },
@@ -538,6 +542,15 @@ export function HardwareScreen({
           })}
         </div>
       </section>
+
+      {!!synth.softwareLinks?.length && <section className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <h2 className="h3">{t('Software y descargas', 'Software and downloads')}</h2>
+        {synth.softwareLinks.map(link => <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer"
+          className="sunken" style={{ display: 'block', padding: 12, color: 'inherit' }}>
+          <strong>{link.name}</strong>{link.badge && <span className="chip" style={{ marginLeft: 8 }}>{link.badge}</span>}
+          <p style={{ margin: '6px 0 0', fontSize: 13 }}>{link.description}</p>
+        </a>)}
+      </section>}
 
       <div className="grid-2">
         <section className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

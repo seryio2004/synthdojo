@@ -16,6 +16,14 @@ type Props = {
 
 function ledPosition(id: HardwareSynth['id'], step: number) {
   switch (id) {
+    case 'mvave-fm1':
+      return { x: 11.8 + 76.4 * step / 15, y: 65 };
+    case 'korg-minilogue-xd':
+      return { x: 32.3 + 36.6 * step / 15, y: 44.8 };
+    case 'roland-s1':
+      return { x: 7.4 + 85 * step / 15, y: 80.4 };
+    case 'arturia-microfreak':
+      return null; // No row of 16 step LEDs on this panel.
     case 'volca-drum':
       return { x: 7.4 + (92.5 - 7.4) * step / 15, y: 66.8 };
     case 'digitakt-v2':
@@ -60,8 +68,8 @@ export function RealMachineBench({ synth, selectedId, onSelect, liveStep, runnin
               <span className="machine-control-label" style={{ left: `clamp(${19 - x}cqw, 50%, ${81 - x}cqw)` }}>{label}</span>
             </button>
           ))}
-          <span key={liveStep} aria-hidden="true" className="machine-led"
-            style={{ left: `${led.x}%`, top: `${led.y}%`, animationPlayState: running ? 'running' : 'paused' }} />
+          {led && <span key={liveStep} aria-hidden="true" className="machine-led"
+            style={{ left: `${led.x}%`, top: `${led.y}%`, animationPlayState: running ? 'running' : 'paused' }} />}
         </div>
       </div>
       {hasLegend && guides && <div className="machine-legend">
