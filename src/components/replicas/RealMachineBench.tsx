@@ -35,6 +35,15 @@ function ledPosition(id: HardwareSynth['id'], step: number) {
       const row = Math.floor(step / 4);
       return { x: 36.4 + col * 6.8, y: 59.5 + row * 7.8 };
     }
+    case 'teenage-op1-field':
+      return null; // No 16-step LED row on the OP-1 Field panel.
+    case 'behringer-crave':
+      return { x: 54.4 + (85.4 - 54.4) * (step % 8) / 7, y: 80.7 };
+    case 'novation-circuit-tracks': {
+      const col = step % 8;
+      const row = Math.floor(step / 8);
+      return { x: 16.9 + col * 8.35, y: 56.6 + row * 9.8 };
+    }
   }
 }
 

@@ -137,4 +137,53 @@ export const HARDWARE_RECIPES: Record<HardwareSynth['id'], GuidedRecipe[]> = {
       { controlId: 'po-pattern', instruction: 'Suelta el efecto y encadena patrones manteniendo PATTERN y pulsando sus números.' },
     ] },
   ],
+  'teenage-op1-field': [
+    { title: 'Grabar un sketch en TAPE', steps: [
+      { controlId: 'op1-blue', instruction: 'Elige un motor de bajo en SYNTH y ajusta el timbre con los encoders.' },
+      { controlId: 'op1-modes', instruction: 'Pasa a TAPE para ver la cinta de cuatro pistas.' },
+      { controlId: 'op1-t1-t4', instruction: 'Selecciona la pista 1 con T1 antes de grabar.' },
+      { controlId: 'op1-keyboard', instruction: 'Toca una línea de bajo corta.' },
+      { controlId: 'op1-transport', instruction: 'Mantén REC mientras tocas y pulsa STOP al terminar.' },
+      { controlId: 'op1-shift', instruction: 'Con SHIFT y las flechas ajusta la velocidad o la octava y repite en T2–T4.' },
+    ] },
+    { title: 'Kit de DRUM con filtro y LFO', steps: [
+      { controlId: 'op1-modes', instruction: 'Pulsa DRUM para entrar en el secuenciador de percusión.' },
+      { controlId: 'op1-keyboard', instruction: 'Toca las teclas para oír los sonidos del kit y encuentra bombo, caja y hi-hat.' },
+      { controlId: 'op1-t1-t4', instruction: 'Pulsa T1 para elegir el sonido, T2 para la envolvente y T3 para el efecto.' },
+      { controlId: 'op1-orange', instruction: 'Añade modulación con el encoder naranja y ajusta su profundidad.' },
+      { controlId: 'op1-transport', instruction: 'Graba el patrón con REC y escúchalo con PLAY; detén con STOP.' },
+    ] },
+  ],
+  'behringer-crave': [
+    { title: 'Bajo ácido con el secuenciador', steps: [
+      { controlId: 'crv-shape', instruction: 'Elige la onda de sierra como fuente principal.' },
+      { controlId: 'crv-vco', instruction: 'Baja FREQUENCY hasta una zona de bajo.' },
+      { controlId: 'crv-sequencer', instruction: 'Activa unos cuantos pasos para crear el ritmo.' },
+      { controlId: 'crv-cutoff', instruction: 'Cierra el cutoff y súbelo poco a poco con RESONANCE moderada.' },
+      { controlId: 'crv-envelope', instruction: 'Usa ataque rápido y decay corto para que cada paso tenga pegada.' },
+      { controlId: 'crv-transport', instruction: 'Pulsa PLAY para escuchar el patrón y ajusta el tempo.' },
+    ] },
+    { title: 'LFO lento sobre el filtro', steps: [
+      { controlId: 'crv-lfo', instruction: 'Pon un RATE lento y una forma de onda suave.' },
+      { controlId: 'crv-mod', instruction: 'Selecciona LFO como MOD SOURCE y el filtro como destino con poca profundidad.' },
+      { controlId: 'crv-cutoff', instruction: 'Deja el cutoff en una zona media para que el LFO tenga margen.' },
+      { controlId: 'crv-sequencer', instruction: 'Mantén una nota o un patrón corto mientras ajustas RESONANCE.' },
+    ] },
+  ],
+  'novation-circuit-tracks': [
+    { title: 'Ritmo básico con batería y synth', steps: [
+      { controlId: 'ct-tracks', instruction: 'Pulsa Drum 1 y programa un bombo y una caja en los pasos deseados.' },
+      { controlId: 'ct-pads', instruction: 'Toca los pads para escuchar el kit y activa los pasos del patrón.' },
+      { controlId: 'ct-tracks', instruction: 'Cambia a Synth 1 y toca un acorde o una nota basada en el ritmo.' },
+      { controlId: 'ct-osc', instruction: 'Ajusta el macro 1 para dar el timbre al synth.' },
+      { controlId: 'ct-filter', instruction: 'Mueve el macro 5 mientras suena el patrón para esculpir el brillo.' },
+      { controlId: 'ct-play', instruction: 'Inicia y detiene la reproducción para escuchar la mezcla.' },
+    ] },
+    { title: 'Transición de filtro y grabación en vivo', steps: [
+      { controlId: 'ct-rec', instruction: 'Activa REC y elige una pista con el patrón ya sonando.' },
+      { controlId: 'ct-fx-knob', instruction: 'Gira el macro 8 mientras grabas para mover el envío de efecto.' },
+      { controlId: 'ct-master-filter', instruction: 'Usa el filtro maestro para cerrar y abrir toda la mezcla en la transición.' },
+      { controlId: 'ct-volume', instruction: 'Ajusta el volumen general para escuchar el resultado sin saturar.' },
+    ] },
+  ],
 };

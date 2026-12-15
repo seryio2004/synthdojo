@@ -1,12 +1,15 @@
 import type { HardwareControl } from '../core/hardwareGuides';
 
-export type HardwareDemoFamily = 'fm' | 'wavetable' | 'poly' | 'sh101';
+export type HardwareDemoFamily = 'fm' | 'wavetable' | 'poly' | 'sh101' | 'op1' | 'crave' | 'ct';
 
 export function hardwareDemoFamily(controlId: string): HardwareDemoFamily | undefined {
   if (controlId.startsWith('fm1-')) return 'fm';
   if (controlId.startsWith('mf-')) return 'wavetable';
   if (controlId.startsWith('mxd-')) return 'poly';
   if (controlId.startsWith('s1-')) return 'sh101';
+  if (controlId.startsWith('op1-')) return 'op1';
+  if (controlId.startsWith('crv-')) return 'crave';
+  if (controlId.startsWith('ct-')) return 'ct';
 }
 
 /** Educational timbres, not models or recordings of these instruments. All paths
@@ -124,6 +127,79 @@ export function scheduleSynthDemo(ctx: AudioContext, output: GainNode, control: 
         lfo.start(time); lfo.stop(time + 0.26);
       }
       if (control.id === 's1-delay') addEcho(amp, 0.21, 0.35);
+    }
+  } else if (family === 'op1') {
+    duration = 3.8;
+    const tape = /modes|t1-t4|transport|shift/.test(control.id);
+    const notes = [220, 246.94, 293.66, 329.63, 293.66, 246.94, 329.63, 440];
+    notes.forEach((frequency, i) => {
+      const time = start + i * 0.4;
+      const wave: OscillatorType = /screen|blue/.test(control.id) ? 'triangle'
+        : /ochre|gray|orange|keyboard/.test(control.id) ? 'sawtooth' : 'square';
+      const { osc, amp, filter } = voice(frequency / 2, time, tape ? 0.5 : 0.36, wave, 0.24, 0.015);
+      filter.Q.value = /orange|gray/.test(control.id) ? 5 : 1.4;
+      filter.frequency.setValueAtTime(/blue|ochre/.test(control.id) ? 420 : 900, time);
+      filter.frequency.exponentialRampToValueAtTime(/screen|shift/.test(control.id) ? 2600 : 1200, time + 0.3);
+      if (/orange|t1-t4/.test(control.id)) addEcho(amp, 0.19, 0.28);
+      if (control.id === 'op1-orange' || control.id === 'op1-gray') {
+        const lfo = track(ctx.createOscillator());
+        const depth = track(ctx.createGain());
+        lfo.frequency.value = 5.5; depth.gain.value = 14;
+        lfo.connect(depth).connect(osc.detune);
+        lfo.start(time); lfo.stop(time + 0.38);
+      }
+    });
+  } else if (family === 'crave') {
+    duration = 3.5;
+    const acid = [55, 55, 65.41, 73.42, 55, 82.41, 65.41, 73.42];
+    const pulse = control.id === 'crv-shape' || control.id === 'crv-mix';
+    acid.forEach((frequency, i) => {
+      const time = start + i * 0.38;
+      const { osc, amp, filter } = voice(frequency, time, 0.34, pulse ? 'square' : 'sawtooth', 0.36, 0.005);
+      osc.detune.value = control.id === 'crv-vco' ? -7 : 0;
+      filter.Q.value = /resonance|cutoff/.test(control.id) ? 12 : 6;
+      const base = control.id === 'crv-envelope' ? 180 : control.id === 'crv-cutoff' ? 320 : 420;
+      const peak = control.id === 'crv-cutoff' ? 2200 : control.id === 'crv-resonance' ? 1400 : 900;
+      filter.frequency.setValueAtTime(base, time);
+      filter.frequency.exponentialRampToValueAtTime(peak, time + 0.04);
+      filter.frequency.exponentialRampToValueAtTime(120, time + 0.3);
+      if (/lfo|mod|transport/.test(control.id)) {
+        const lfo = track(ctx.createOscillator());
+        const depth = track(ctx.createGain());
+        lfo.type = control.id === 'crv-lfo' ? 'triangle' : 'sine';
+        lfo.frequency.value = control.id === 'crv-lfo' ? 3 : 6;
+        depth.gain.value = 180;
+        lfo.connect(depth).connect(filter.frequency);
+        lfo.start(time); lfo.stop(time + 0.34);
+      }
+      if (control.id === 'crv-transport' || control.id === 'crv-sequencer') addEcho(amp, 0.24, 0.18);
+    });
+  } else if (family === 'ct') {
+    duration = 3.4;
+    for (let i = 0; i < 8; i++) {
+      const time = start + i * 0.38;
+      if (/tracks|pads|play|rec/.test(control.id) && i % 2 === 0) {
+        const { osc, amp, filter } = voice(48 + (i % 4 === 0 ? 0 : 10), time, 0.18, 'sine', 0.5, 0.002);
+        osc.frequency.exponentialRampToValueAtTime(34, time + 0.12);
+        filter.frequency.value = 300;
+        amp.gain.setValueAtTime(0.5, time);
+      } else if (/tracks|pads|play|rec/.test(control.id) && i % 2 === 1) {
+        const { osc } = voice(1900, time, 0.06, 'square', 0.14, 0.001);
+        osc.frequency.exponentialRampToValueAtTime(700, time + 0.05);
+      }
+      const frequency = [220, 261.63, 329.63, 293.66][i % 4];
+      const { osc, amp, filter } = voice(frequency, time, 0.3, /osc/.test(control.id) ? 'square' : 'sawtooth', 0.14, 0.01);
+      filter.Q.value = /resonance|filter/.test(control.id) ? 9 : 3;
+      filter.frequency.setValueAtTime(/filter|master-filter|volume/.test(control.id) ? 500 : 1100, time);
+      filter.frequency.exponentialRampToValueAtTime(/filter|fx-knob|master-filter/.test(control.id) ? 2400 : 900, time + 0.2);
+      if (/fx-knob|master-filter|volume/.test(control.id)) addEcho(amp, 0.22, 0.22);
+      if (control.id === 'ct-filter' || control.id === 'ct-resonance') {
+        const lfo = track(ctx.createOscillator());
+        const depth = track(ctx.createGain());
+        lfo.frequency.value = 2.5; depth.gain.value = 120;
+        lfo.connect(depth).connect(osc.detune);
+        lfo.start(time); lfo.stop(time + 0.3);
+      }
     }
   }
 
