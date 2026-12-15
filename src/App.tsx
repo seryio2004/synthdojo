@@ -148,7 +148,7 @@ export default function App() {
             />
           )}
           {tab === 'progress' && (
-            <ProgressScreen state={state} onOpenExercise={openExercise} />
+            <ProgressScreen state={state} onOpenExercise={openExercise} onImportState={setState} />
           )}
 
           <footer className="app-footer">

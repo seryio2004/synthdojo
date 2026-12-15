@@ -1,20 +1,53 @@
+import { useRef, useState } from 'react';
 import { Award, CheckCircle2, Flame, Sparkles, Target } from 'lucide-react';
 import { difficultyLabel, LEARN_MODULES, REPLICA_EXERCISES } from '../core/exercises';
 import { useI18n } from '../core/i18n';
-import type { DojoState } from '../core/progressStore';
+import { exportProgressBackup, importProgressBackup, type DojoState } from '../core/progressStore';
 
 export function ProgressScreen({
   state,
   onOpenExercise,
+  onImportState,
 }: {
   state: DojoState;
   onOpenExercise: (id: string) => void;
+  onImportState: (state: DojoState) => void;
 }) {
   const { locale, t } = useI18n();
   const completedExercises = REPLICA_EXERCISES.filter((e) => state.exercises[e.id]?.completed);
   const attemptsTotal = Object.values(state.exercises).reduce((acc, r) => acc + r.attempts, 0);
   const scores = Object.values(state.exercises).map((r) => r.bestScore);
   const avgScore = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [backupMessage, setBackupMessage] = useState('');
+
+  const exportBackup = () => {
+    try {
+      const blob = new Blob([exportProgressBackup(state)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'synthdojo-progreso.json';
+      link.click();
+      URL.revokeObjectURL(url);
+      setBackupMessage(t('Copia de progreso descargada.', 'Progress backup downloaded.'));
+    } catch {
+      setBackupMessage(t('No se pudo exportar el progreso.', 'Could not export progress.'));
+    }
+  };
+
+  const importBackup = async (file?: File) => {
+    if (!file) return;
+    try {
+      const imported = importProgressBackup(await file.text());
+      onImportState(imported);
+      setBackupMessage(t('Progreso importado correctamente.', 'Progress imported successfully.'));
+    } catch (error) {
+      setBackupMessage(error instanceof Error ? error.message : t('No se pudo importar el archivo.', 'Could not import file.'));
+    } finally {
+      if (fileInput.current) fileInput.current.value = '';
+    }
+  };
 
   const badges = [
     {
@@ -61,6 +94,19 @@ export function ProgressScreen({
           </p>
         </div>
       </header>
+
+      <section className="panel" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <div style={{ fontWeight: 700 }}>{t('Racha actual', 'Current streak')}: {state.streakDays} {state.streakDays === 1 ? t('día', 'day') : t('días', 'days')}</div>
+          <div className="legend">{t('Guarda o restaura tu progreso en un archivo JSON.', 'Save or restore your progress as a JSON file.')}</div>
+          {backupMessage && <div role="status" style={{ marginTop: 6, fontSize: 13 }}>{backupMessage}</div>}
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="btn btn-sm" onClick={exportBackup}>{t('Exportar JSON', 'Export JSON')}</button>
+          <button type="button" className="btn btn-sm" onClick={() => fileInput.current?.click()}>{t('Importar JSON', 'Import JSON')}</button>
+          <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={(event) => void importBackup(event.currentTarget.files?.[0])} />
+        </div>
+      </section>
 
       <div className="grid-3">
         <div className="panel" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
