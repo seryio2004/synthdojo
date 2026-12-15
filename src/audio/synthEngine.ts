@@ -23,7 +23,7 @@ function makeDriveCurve(amount: number): Float32Array<ArrayBuffer> {
   return curve;
 }
 
-type NoteSource = 'keyboard' | 'sequencer' | 'midi';
+type NoteSource = 'keyboard' | 'sequencer' | 'midi' | 'midi-simulator';
 
 type ActiveVoice = {
   osc1: OscillatorNode;
@@ -54,6 +54,7 @@ class SynthEngine {
   private delayWet: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
   private voices = new Map<string, ActiveVoice>();
+  private midiPitchBend = 0;
   private phraseTimers: number[] = [];
 
   private ensureContext(): AudioContext {
@@ -96,6 +97,18 @@ class SynthEngine {
       void this.ctx.resume();
     }
     return this.ctx;
+  }
+
+  public setMidiPitchBend(semitones: number) {
+    this.midiPitchBend = semitones;
+    if (!this.ctx) return;
+    this.voices.forEach((v) => {
+      if (v.source !== 'midi' && v.source !== 'midi-simulator') return;
+      const base = v.midi + v.patch.osc1Octave * 12 + semitones;
+      v.osc1.frequency.setTargetAtTime(midiToFreq(base), this.ctx!.currentTime, 0.01);
+      v.osc2.frequency.setTargetAtTime(midiToFreq(base + v.patch.osc2Semi), this.ctx!.currentTime, 0.01);
+      v.subOsc.frequency.setTargetAtTime(midiToFreq(base - 12), this.ctx!.currentTime, 0.01);
+    });
   }
 
   public startAudio() {
@@ -214,6 +227,7 @@ class SynthEngine {
     this.connectLfo(voice, patch);
     this.updateLfoDepth(voice, patch, now);
     this.voices.set(`${source}:${midi}`, voice);
+    this.setMidiPitchBend(this.midiPitchBend);
   }
 
   private connectLfo(voice: ActiveVoice, patch: SynthPatch) {

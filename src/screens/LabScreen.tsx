@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Dice5, RotateCcw, Volume2 } from 'lucide-react';
 import { synthEngine } from '../audio/synthEngine';
 import { useWebMidi } from '../audio/useWebMidi';
@@ -55,7 +55,8 @@ export function LabScreen({
 }) {
   const { locale, t } = useI18n();
   const [octave, setOctave] = useState(3);
-  const midi = useWebMidi(patch);
+  const midiPatch = useRef(patch);
+  midiPatch.current = patch;
   const [activePresetId, setActivePresetId] = useState<string>('custom');
 
   const updatePatch = (next: SynthPatch) => {
@@ -63,6 +64,13 @@ export function LabScreen({
     onPatchChange(next);
     synthEngine.updateLivePatch(next);
   };
+
+  const midi = useWebMidi(patch, undefined, {
+    onPatchParamChange: (param, value) => {
+      midiPatch.current = { ...midiPatch.current, [param]: value };
+      updatePatch(midiPatch.current);
+    },
+  });
 
   const loadPreset = (id: string, p: SynthPatch) => {
     setActivePresetId(id);

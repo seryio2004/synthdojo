@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -231,7 +231,18 @@ function ActiveReplicaExercise({
   const { locale, t } = useI18n();
   const [userPatch, setUserPatch] = useState<SynthPatch>(() => ({ ...exercise.startPatch }));
   const [octave, setOctave] = useState(3);
-  const midi = useWebMidi(userPatch, exercise.id);
+  const midiPatch = useRef(userPatch);
+  midiPatch.current = userPatch;
+  const midi = useWebMidi(userPatch, exercise.id, {
+    activeSections: exercise.sections,
+    onPatchParamChange: (param, value) => {
+      const next = { ...midiPatch.current, [param]: value };
+      midiPatch.current = next;
+      setUserPatch(next);
+      synthEngine.updateLivePatch(next);
+      setEvaluation(null);
+    },
+  });
   const [playing, setPlaying] = useState<'none' | 'target' | 'user'>('none');
   const [evaluation, setEvaluation] = useState<PatchEvaluation | null>(null);
   const [revealedClues, setRevealedClues] = useState(0);
