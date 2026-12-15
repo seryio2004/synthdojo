@@ -11,6 +11,7 @@ import {
   Sparkles,
   Zap,
 } from 'lucide-react';
+import { playHardwareDemo, stopHardwareDemo } from '../audio/hardwareDemos';
 import { RealMachineBench } from '../components/replicas/RealMachineBench';
 import {
   HARDWARE_SYNTHS,
@@ -41,6 +42,14 @@ export function HardwareScreen({
   const [query, setQuery] = useState('');
   const [benchRunning, setBenchRunning] = useState(true);
   const [liveStep, setLiveStep] = useState(0);
+  const [demoPlaying, setDemoPlaying] = useState(false);
+  const [audioError, setAudioError] = useState('');
+  useEffect(() => {
+    stopHardwareDemo();
+    setDemoPlaying(false);
+    setAudioError('');
+    return stopHardwareDemo;
+  }, [selectedControlId, synthId, variantId]);
 
   const localizedSynths = useMemo(
     () => HARDWARE_SYNTHS.map((s) => localizeHardwareSynth(s, locale)),
@@ -286,6 +295,18 @@ export function HardwareScreen({
               {selectedControl.label}
             </h2>
 
+            <button type="button" className="btn btn-primary" disabled={demoPlaying}
+              onClick={async () => {
+                setAudioError('');
+                setDemoPlaying(true);
+                try { await playHardwareDemo(selectedControl); }
+                catch { setAudioError('No se pudo iniciar el audio. Inténtalo de nuevo.'); }
+                finally { setDemoPlaying(false); }
+              }}>
+              <Play size={15} /> {demoPlaying ? 'Reproduciendo…' : 'Escuchar ejemplo'}
+            </button>
+            <small>Ejemplo sintetizado orientativo · primera mitad base, segunda con variación.</small>
+            {audioError && <p role="alert">{audioError}</p>}
             <p style={{ margin: 0, fontSize: 14.5, fontWeight: 600 }}>{selectedControl.summary}</p>
 
             <div style={{ borderTop: '2px solid var(--line)', paddingTop: 12 }}>
