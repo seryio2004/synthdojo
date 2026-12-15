@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">SynthDojo</title>
+  <path fill="#D8FF3E" d="M0 0H64V64H0Z"/>
+  <path fill="#111111" d="M18 8H40V20H21V26H46L56 36V46L46 56H24V44H43V38H18L8 28V18Z"/>
+  <path fill="#111111" d="M44 8H56V20H44ZM8 44H20V56H8Z"/>
+</svg>

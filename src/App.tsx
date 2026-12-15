@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  AudioWaveform,
   BookOpen,
   Calendar,
   Cpu,
@@ -65,7 +64,7 @@ export default function App() {
       <aside className="sidebar" aria-label="Navegación principal">
         <div className="brand">
           <div className="brand-mark">
-            <AudioWaveform size={19} />
+            <img src="./logo.svg" alt="" width="30" height="30" />
           </div>
           <div>
             <div className="brand-name">SynthDojo</div>

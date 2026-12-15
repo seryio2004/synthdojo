@@ -19,6 +19,11 @@ function ledPosition(id: HardwareSynth['id'], step: number) {
       return { x: 22.8 + (89.2 - 22.8) * (step % 8) / 7, y: step < 8 ? 71.5 : 81.8 };
     case 'td3-acid':
       return { x: 28.4 + (63.2 - 28.4) * (step % 8) / 7, y: 62.1 };
+    case 'pocket-operator': {
+      const col = step % 4;
+      const row = Math.floor(step / 4);
+      return { x: 36.4 + col * 6.8, y: 59.5 + row * 7.8 };
+    }
   }
 }
 

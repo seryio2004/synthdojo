@@ -26,8 +26,20 @@ export type HardwareShortcut = {
   action: string;
 };
 
+export type HardwareVariant = {
+  id: string;
+  code: string;
+  name: string;
+  tagline: string;
+  imageUrl: string;
+  rightTopButton: { label: string; summary: string; whatItDoes: string; howToUse: string };
+  knobsInfo: { summary: string; whatItDoes: string; howToUse: string };
+  matrixInfo: { summary: string; whatItDoes: string; howToUse: string };
+  extraShortcut: HardwareShortcut;
+};
+
 export type HardwareSynth = {
-  id: 'volca-drum' | 'digitakt-v2' | 'td3-acid';
+  id: 'volca-drum' | 'digitakt-v2' | 'td3-acid' | 'pocket-operator';
   name: string;
   brand: string;
   aka: string;
@@ -41,13 +53,14 @@ export type HardwareSynth = {
   controls: HardwareControl[];
   shortcuts: HardwareShortcut[];
   recipes: HardwareRecipe[];
+  variants?: HardwareVariant[];
   labPatch?: SynthPatch;
 };
 
 export const HARDWARE_SYNTHS: HardwareSynth[] = [
   {
     id: 'volca-drum',
-    imageUrl: '/synths/volca-drum.png',
+    imageUrl: './synths/volca-drum.png',
     name: 'Volca Drum',
     brand: 'Korg',
     aka: 'Sintetizador digital de percusión (6 partes)',
@@ -255,7 +268,7 @@ export const HARDWARE_SYNTHS: HardwareSynth[] = [
 
   {
     id: 'digitakt-v2',
-    imageUrl: '/synths/digitakt-ii.png',
+    imageUrl: './synths/digitakt-ii.png',
     name: 'Digitakt II (v2)',
     brand: 'Elektron',
     aka: 'Drum Computer & Stereo Sampler de 16 pistas · 128 pasos',
@@ -487,7 +500,7 @@ export const HARDWARE_SYNTHS: HardwareSynth[] = [
 
   {
     id: 'td3-acid',
-    imageUrl: '/synths/behringer-td3.png',
+    imageUrl: './synths/behringer-td3.png',
     name: 'TD-3-AM (Acid Bass)',
     brand: 'Behringer',
     aka: 'Clon analógico del Roland TB-303 · Edición Amarilla Smiley',
@@ -742,5 +755,389 @@ export const HARDWARE_SYNTHS: HardwareSynth[] = [
       release: 0.12,
       drive: 0.42,
     },
+  },
+
+  {
+    id: 'pocket-operator',
+    imageUrl: './synths/po/po-33.webp',
+    name: 'Pocket Operator',
+    brand: 'Teenage Engineering',
+    aka: 'Serie completa (PO-12 a PO-35) · Selector de 9 modelos reales',
+    type: 'Micro-Sintetizadores / Samplers de Bolsillo · 16 Pasos',
+    accentColor: '#F59E0B',
+    panelBg: '#171717',
+    summary:
+      'Toda la familia Pocket Operator comparte el mismo formato PCB ultracompacto con pantalla LCD animada, 2 potenciómetros A/B, matriz de 16 pasos y 16 Punch-in FX en tiempo real. Cambia de modelo arriba para ver su foto real y qué hace cada botón en esa versión.',
+    signalFlow: [
+      'SOUND (1–16 slots)',
+      'KNOB A & B (Parámetros / Filtro)',
+      'SEQUENCER (16 pasos + P-Locks)',
+      'PUNCH-IN FX (1–16 en vivo)',
+      'SYNC IN/OUT → LINE OUT',
+    ],
+    sections: ['Pantalla y Control', 'Knobs A & B', 'Secuenciador 1–16', 'Directo y FX'],
+    variants: [
+      {
+        id: 'po-33',
+        code: 'PO-33',
+        name: 'K.O!',
+        tagline: 'Micro Sampler · 40s de memoria · Micrófono integrado (8 Melodic + 8 Drum)',
+        imageUrl: './synths/po/po-33.webp',
+        rightTopButton: {
+          label: 'RECORD',
+          summary: 'Graba samples con el micrófono integrado o entrada de línea en los slots 1–16.',
+          whatItDoes: 'Mantén RECORD + un botón 1–8 (Melodic, escala cromática) o 9–16 (Drum, 16 slices automáticos) para samplear al instante.',
+          howToUse: 'Mantén RECORD + slot 9 y canta o mete un breakbeat por Line In: el PO-33 lo trocea automáticamente en 16 pads.',
+        },
+        knobsInfo: {
+          summary: 'Cambian entre PITCH/VOL, FILTER/RESO y TRIM (Start/Length) al pulsar FX.',
+          whatItDoes: 'Pulsa FX (sin mantener) para alternar los 3 modos de los knobs A/B: tono/volumen, filtro LP/HP + resonancia y recorte de inicio/duración del sample.',
+          howToUse: 'Recorta el punto exacto de cada golpe en modo TRIM y luego barre el filtro en modo FLTR grabando con WRITE.',
+        },
+        matrixInfo: {
+          summary: '1–8 = bancos Melódicos (tocan cromático); 9–16 = kits de Batería (16 slices cada uno).',
+          whatItDoes: 'En modo Sound eligen qué banco tocas; en modo Write encienden los 16 pasos del secuenciador; con FX pulsado disparan 16 efectos en directo.',
+          howToUse: 'Selecciona un banco Melódico (SOUND + 1) y toca melodías en los 16 botones, o usa bancos 9–16 para choppear baterías.',
+        },
+        extraShortcut: { combo: 'RECORD + SOUND', action: 'Borra el sonido del banco actual (PO-33 K.O!).' },
+      },
+      {
+        id: 'po-12',
+        code: 'PO-12',
+        name: 'rhythm',
+        tagline: 'Caja de ritmos sintetizada · 16 sonidos de batería + 16 Punch-in FX',
+        imageUrl: './synths/po/po-12.webp',
+        rightTopButton: {
+          label: 'FUNCT (Swing / Accent)',
+          summary: 'Añade acentos por paso y controla el groove/swing.',
+          whatItDoes: 'Manteniendo este botón o combinándolo con los pasos puedes enfatizar golpes (Accent) y ajustar el swing general.',
+          howToUse: 'Marca acentos en el bombo y la caja para dar dinámica inmediata al beat.',
+        },
+        knobsInfo: {
+          summary: 'Knob A = PITCH / TONE · Knob B = DECAY / CHARACTER del sonido de batería.',
+          whatItDoes: 'Cada uno de los 16 sonidos (kick, snare, hats, cowbell, blips) tiene dos parámetros esculpibles en vivo y grabables paso a paso.',
+          howToUse: 'Mantén WRITE mientras suena el beat y gira Knob A y B para grabar automatizaciones de tono y caída.',
+        },
+        matrixInfo: {
+          summary: '16 sonidos de batería sintetizados (Kick, Snare, Hats, Clap, Tom, Noise, Blips).',
+          whatItDoes: 'En modo Sound seleccionan el instrumento; en modo Write programan los 16 pasos; con FX pulsado aplican 16 efectos de directo.',
+          howToUse: 'Pulsa SOUND + 1 (Kick), entra en WRITE y enciende 1, 5, 9, 13; luego SOUND + 2 (Snare) en 5 y 13.',
+        },
+        extraShortcut: { combo: 'BPM + 1–16', action: 'Ajusta el volumen maestro (1–16) en el PO-12.' },
+      },
+      {
+        id: 'po-14',
+        code: 'PO-14',
+        name: 'sub',
+        tagline: 'Sintetizador de bajos profundos · 15 motores de bajo + micro drum kit',
+        imageUrl: './synths/po/po-14.webp',
+        rightTopButton: {
+          label: 'STYLE (Play Styles)',
+          summary: 'Dispara 16 estilos de interpretación automáticos (arpegios, octavas, slides).',
+          whatItDoes: 'Permite añadir arpegios, saltos de octava y fraseos rítmicos automáticos sobre tu línea de bajo.',
+          howToUse: 'Mantén STYLE + cualquier botón 1–16 mientras suena tu patrón para variar la línea de bajo al vuelo.',
+        },
+        knobsInfo: {
+          summary: 'Knob A = FILTER / TIMBRE · Knob B = MODULATION / DECAY del motor de bajo.',
+          whatItDoes: 'Controla la apertura del filtro y la agresividad/modulación del oscilador seleccionado (FM, Saw, Sub, Acid).',
+          howToUse: 'En modo WRITE, gira Knob A sobre pasos concretos para crear barridos ácidos.',
+        },
+        matrixInfo: {
+          summary: '15 sonidos de bajo sintetizado (1–15) + micro batería en el slot 16.',
+          whatItDoes: 'Toca notas de la escala en los 16 botones o selecciona motores de bajo con SOUND + 1–15 (y el kit de batería con SOUND + 16).',
+          howToUse: 'Programa primero una base sencilla en el slot 16 (micro drum) y construye el bajo encima.',
+        },
+        extraShortcut: { combo: 'SOUND + 16', action: 'Accede a la micro caja de ritmos integrada del PO-14 Sub.' },
+      },
+      {
+        id: 'po-16',
+        code: 'PO-16',
+        name: 'factory',
+        tagline: 'Sintetizador melódico de leads · 15 sintes lead + micro drum + arpegiador',
+        imageUrl: './synths/po/po-16.webp',
+        rightTopButton: {
+          label: 'STYLE (Play Styles)',
+          summary: 'Arpegiadores, escalas y estilos melódicos en tiempo real.',
+          whatItDoes: 'Aplica 16 patrones de interpretación melódica y arpegios sobre tus notas secuenciadas.',
+          howToUse: 'Combina STYLE + pasos 1–16 en directo para generar variaciones melódicas instantáneas.',
+        },
+        knobsInfo: {
+          summary: 'Knob A = TIMBRE / FILTER · Knob B = MOD / ENVELOPE del sinte lead.',
+          whatItDoes: 'Moldea el brillo, modulación FM/PWM y duración de cada uno de los 15 sintes solistas.',
+          howToUse: 'Graba barridos con WRITE pulsado para dar expresión a tus arpegios.',
+        },
+        matrixInfo: {
+          summary: '15 motores de sinte lead (FM, saw, square, formant, bell) + micro drum en 16.',
+          whatItDoes: 'Permite tocar melodías y encadenar patrones con distintos timbres solistas.',
+          howToUse: 'Usa SOUND + 1–15 para probar timbres mientras el patrón sigue sonando.',
+        },
+        extraShortcut: { combo: 'STYLE + 1–16', action: 'Aplica estilos de arpegio y acorde en directo (PO-16).' },
+      },
+      {
+        id: 'po-20',
+        code: 'PO-20',
+        name: 'arcade',
+        tagline: 'Sintetizador Chiptune 8-bit · Secuenciador de acordes + 16 sonidos arcade',
+        imageUrl: './synths/po/po-20.webp',
+        rightTopButton: {
+          label: 'CHORD',
+          summary: 'Programa progresiones de hasta 128 acordes que armonizan toda la secuencia.',
+          whatItDoes: 'El PO-20 tiene un secuenciador de acordes propio que transpone automáticamente los arpegios y drones chiptune.',
+          howToUse: 'Mantén CHORD y pulsa varios botones 1–16 en orden (ej. 1, 6, 4, 5) para crear una progresión completa.',
+        },
+        knobsInfo: {
+          summary: 'Knob A = PITCH / PARAMETER · Knob B = FILTER / DECAY chiptune.',
+          whatItDoes: 'Ajusta el carácter 8-bit de cada sonido (drones, leads, blips, percusión arcade).',
+          howToUse: 'Sube el nivel de drone/acorde con CHORD + Knob B para llenar el fondo armónico.',
+        },
+        matrixInfo: {
+          summary: '16 sonidos 8-bit clásicos (ruido, láser, chiptune lead, bajo, batería arcade).',
+          whatItDoes: 'Combina percusión, bajos y arpegios que siguen automáticamente la progresión de CHORD.',
+          howToUse: 'Crea un patrón de batería + arpegio y cambia solo los acordes con CHORD para montar un tema entero.',
+        },
+        extraShortcut: { combo: 'CHORD + 1–16 (encadenados)', action: 'Crea una progresión de acordes automática en el PO-20 Arcade.' },
+      },
+      {
+        id: 'po-24',
+        code: 'PO-24',
+        name: 'office',
+        tagline: 'Percusión noise y hardware vintage (disqueteras, teclados, impresoras)',
+        imageUrl: './synths/po/po-24.webp',
+        rightTopButton: {
+          label: 'SOLO',
+          summary: 'Aísla sonidos o activa el modo Solo en directo.',
+          whatItDoes: 'Permite destacar pistas concretas durante una interpretación en vivo.',
+          howToUse: 'Mantén SOLO + pistas para crear breaks percusivos mínimos.',
+        },
+        knobsInfo: {
+          summary: 'Knob A = PITCH · Knob B = DECAY / DISTORTION noise.',
+          whatItDoes: 'Transforma clics de hardware vintage en percusiones industriales y glitches.',
+          howToUse: 'Automatiza Knob A y B con WRITE para crear ritmos glitchy.',
+        },
+        matrixInfo: {
+          summary: '16 sonidos muestreados y sintetizados de hardware de oficina vintage.',
+          whatItDoes: 'Mezcla clics mecánicos, motores de disquetera y subgraves sintéticos.',
+          howToUse: 'Aplica FX (1–16) para convertir clics simples en bucles IDM/industriales.',
+        },
+        extraShortcut: { combo: 'SOLO + 1–16', action: 'Aísla sonidos en vivo en el PO-24 Office.' },
+      },
+      {
+        id: 'po-28',
+        code: 'PO-28',
+        name: 'robot',
+        tagline: 'Sintetizador 8-bit para solos en vivo · 15 sintes + micro drum + GLIDE',
+        imageUrl: './synths/po/po-28.webp',
+        rightTopButton: {
+          label: 'GLIDE',
+          summary: 'Añade portamento/deslizamiento y vibrato al solo en directo.',
+          whatItDoes: 'Permite deslizar notas suavemente al tocar melodías en vivo por encima de la secuencia.',
+          howToUse: 'Mantén GLIDE mientras tocas en 1–16 para solos estilo NES/GameBoy expresivos.',
+        },
+        knobsInfo: {
+          summary: 'Knob A = FILTER / TIMBRE · Knob B = MOD / ENVELOPE.',
+          whatItDoes: 'Controla el brillo y la modulación de los 15 motores de 8 bits.',
+          howToUse: 'Abre Knob A en mitad del solo para cortar a través de la mezcla.',
+        },
+        matrixInfo: {
+          summary: '15 motores lead de 8 bits + pista independiente para tocar en vivo sobre el patrón.',
+          whatItDoes: 'Puedes secuenciar una base y tocar solos encima en directo sin pisar la secuencia.',
+          howToUse: 'Secuencia el bajo/ritmo y usa el sonido live con GLIDE para improvisar encima.',
+        },
+        extraShortcut: { combo: 'GLIDE + 1–16', action: 'Activa portamento expresivo en tiempo real (PO-28 Robot).' },
+      },
+      {
+        id: 'po-32',
+        code: 'PO-32',
+        name: 'tonic',
+        tagline: 'Sintetizador de batería Microtonic · Transferencia de kits por audio',
+        imageUrl: './synths/po/po-32.webp',
+        rightTopButton: {
+          label: 'ACCENT',
+          summary: 'Acentúa pasos concretos y recibe transferencia de datos Microtonic.',
+          whatItDoes: 'En modo edición marca golpes fuertes; junto a WRITE + SOUND recibe nuevos kits diseñados en el plugin Sonic Charge Microtonic a través del micrófono.',
+          howToUse: 'Marca ACCENT en el patrón y gira Knob B (MORPH) para transformar todo el kit en vivo.',
+        },
+        knobsInfo: {
+          summary: 'Knob A = PITCH · Knob B = MORPH (transforma el sonido entre dos patches).',
+          whatItDoes: 'MORPH es la magia del PO-32: cada sonido puede transformarse gradualmente en otro diseño completamente distinto.',
+          howToUse: 'Graba barridos de MORPH con WRITE pulsado para que una caja mute en un tom metálico.',
+        },
+        matrixInfo: {
+          summary: '16 canales de síntesis Microtonic (4 voces polifónicas simultáneas).',
+          whatItDoes: 'Síntesis pura de percusión de calidad de estudio con kits intercambiables ilimitados.',
+          howToUse: 'Experimenta con los 16 Punch-in FX (half-time, reverse, stutter, filter sweeps).',
+        },
+        extraShortcut: { combo: 'WRITE + SOUND (REC)', action: 'Pone el PO-32 Tonic en modo recepción de kits desde Microtonic.' },
+      },
+      {
+        id: 'po-35',
+        code: 'PO-35',
+        name: 'speak',
+        tagline: 'Sintetizador vocal y sampler · 8 motores vocales + micrófono + micro drum',
+        imageUrl: './synths/po/po-35.webp',
+        rightTopButton: {
+          label: 'RECORD',
+          summary: 'Graba tu voz con el micrófono integrado en cualquiera de los 8 slots vocales.',
+          whatItDoes: 'Convierte cualquier frase grabada en un instrumento sintetizado con 8 caracteres vocales (Neutral, Autotune, Retro, Noise, Robot, Fifth, Vocoder, Synth).',
+          howToUse: 'Mantén RECORD + 1–8 y habla cerca del micro; luego cambia el carácter vocal con SOUND + FX.',
+        },
+        knobsInfo: {
+          summary: 'Knob A = TONE / FORMANT · Knob B = SPEED / PITCH de la voz.',
+          whatItDoes: 'Cambia el género/formante y la afinación o velocidad de reproducción de la frase grabada.',
+          howToUse: 'Gira Knob A y B con WRITE para crear líneas vocales robóticas y vocoder.',
+        },
+        matrixInfo: {
+          summary: 'Slots 1–8 = frases vocales sintetizadas · Slot 16 = micro drum Microtonic.',
+          whatItDoes: 'Permite secuenciar voces, transponerlas y acompañarlas con una batería Microtonic integrada.',
+          howToUse: 'Combina un groove en el slot 16 con recortes vocales en 1–8 y Punch-in FX.',
+        },
+        extraShortcut: { combo: 'RECORD + 1–8', action: 'Graba una nueva frase vocal con el micrófono del PO-35 Speak.' },
+      },
+    ],
+    controls: [
+      {
+        id: 'po-lcd',
+        label: 'PANTALLA LCD ANIMADA',
+        section: 'Pantalla y Control',
+        kind: 'button',
+        summary: 'Muestra animaciones sincronizadas al tempo, BPM, modo Sync, nivel de volumen y parámetro activo.',
+        whatItDoes:
+          'Cada modelo de Pocket Operator tiene gráficos LCD únicos que bailan al ritmo del secuenciador, además de indicar el modo de sincronización (SY0–SY5), el reloj/alarma y el valor de los knobs A/B.',
+        howToUse:
+          'Fíjate en la esquina superior derecha al pulsar BPM para ver el tempo exacto o el modo SY (Sync) cuando lo conectas al Volca Drum o TD-3.',
+        pos: { x: 33.2, y: 31.2, w: 33.5, h: 15.2 },
+      },
+      {
+        id: 'po-sound',
+        label: 'SOUND',
+        section: 'Pantalla y Control',
+        kind: 'button',
+        summary: 'Selecciona qué sonido / instrumento (1–16) vas a tocar o editar.',
+        whatItDoes:
+          'Mantén SOUND y pulsa cualquier botón del 1 al 16 para cambiar de sonido activo. En el PO-33 elige entre bancos Melódicos (1–8) y Drum Kits (9–16).',
+        howToUse:
+          'Mantén SOUND + un número 1–16; luego suelta SOUND y toca o secuencia ese sonido.',
+        pos: { x: 33.0, y: 48.0, w: 6.8, h: 8.2 },
+      },
+      {
+        id: 'po-pattern',
+        label: 'PATTERN',
+        section: 'Pantalla y Control',
+        kind: 'button',
+        summary: 'Cambia entre los 16 patrones y encadena canciones (Pattern Chaining).',
+        whatItDoes:
+          'Mantén PATTERN y pulsa un botón 1–16 para cargar ese patrón. Si pulsas varios números seguidos sin soltar PATTERN, encadenas una canción completa (hasta 64–128 patrones).',
+        howToUse:
+          'Para hacer una estructura A-A-B-C: mantén PATTERN y pulsa 1, 1, 2, 3. Para copiar un patrón: WRITE + PATTERN + destino.',
+        proTip: 'Encadenar patrones es el truco clave para pasar de un loop de 16 pasos a un tema completo en segundos.',
+        pos: { x: 40.0, y: 48.0, w: 6.8, h: 8.2 },
+      },
+      {
+        id: 'po-bpm',
+        label: 'BPM / SYNC / VOL',
+        section: 'Pantalla y Control',
+        kind: 'button',
+        summary: 'Cambia tempo (80/120/140 o ajuste fino), volumen (BPM + 1–16) y modo Sync (FUNC/RECORD + BPM).',
+        whatItDoes:
+          'Pulsar BPM alterna presets (HIP-HOP 80, DISCO 120, TECHNO 140) o se ajusta fino con Knob B. Manteniendo BPM + 1–16 ajustas el volumen de salida.',
+        howToUse:
+          'Para sincronizarlo con un Volca Drum o TD-3 por mini-jack, cambia el modo Sync (SY0–SY5) hasta SY1 (maestro) o SY2/SY4 (esclavo).',
+        pos: { x: 47.0, y: 48.0, w: 6.8, h: 8.2 },
+      },
+      {
+        id: 'po-knobs',
+        label: 'KNOBS A & B',
+        section: 'Knobs A & B',
+        kind: 'knob',
+        summary: 'Dos potenciómetros de control de sonido en tiempo real y Parameter Locks.',
+        whatItDoes:
+          'Modifican los parámetros principales del sonido actual (Pitch, Filter, Decay, Morph o Trim según el modelo). Con WRITE pulsado graban automatizaciones paso a paso.',
+        howToUse:
+          'Mantén WRITE mientras suena el patrón y gira A y B para grabar movimientos vivos en la secuencia.',
+        pos: { x: 53.8, y: 48.0, w: 13.4, h: 8.2 },
+      },
+      {
+        id: 'po-right-top',
+        label: 'RECORD / CHORD / ACCENT / STYLE',
+        section: 'Directo y FX',
+        kind: 'button',
+        summary: 'Botón distintivo de cada modelo de Pocket Operator.',
+        whatItDoes:
+          'Cambia su función según el modelo elegido arriba (RECORD en PO-33/PO-35, CHORD en PO-20, ACCENT en PO-32, STYLE en PO-14/PO-16, GLIDE en PO-28, SOLO en PO-24, FUNCT en PO-12).',
+        howToUse: 'Selecciona tu modelo arriba para ver la guía exacta de este botón.',
+        pos: { x: 60.2, y: 56.4, w: 7.2, h: 7.6 },
+      },
+      {
+        id: 'po-fx',
+        label: 'FX (16 Punch-in FX)',
+        section: 'Directo y FX',
+        kind: 'button',
+        summary: 'Dispara 16 efectos en vivo (stutter, reverse, filtro, tape stop, retrigger).',
+        whatItDoes:
+          'Mantén FX y pulsa cualquiera de los botones 1–16 durante la reproducción para aplicar efectos instantáneos. El botón 16 suele quitar el efecto activo.',
+        howToUse:
+          'Si además mantienes WRITE mientras aplicas FX, los efectos quedan grabados dentro del patrón.',
+        pos: { x: 60.2, y: 64.2, w: 7.2, h: 7.6 },
+      },
+      {
+        id: 'po-play',
+        label: 'PLAY',
+        section: 'Secuenciador 1–16',
+        kind: 'button',
+        summary: 'Arranca y detiene la reproducción del patrón o cadena de patrones.',
+        whatItDoes: 'Inicia/para el reloj interno (o queda armado esperando señal si está en modo Sync esclavo).',
+        howToUse: 'Pulsa PLAY para reproducir y vuelve a pulsar para parar.',
+        pos: { x: 60.2, y: 72.0, w: 7.2, h: 7.6 },
+      },
+      {
+        id: 'po-write',
+        label: 'WRITE',
+        section: 'Secuenciador 1–16',
+        kind: 'button',
+        summary: 'Activa el modo de edición de pasos (Step Rec) y grabación de automatizaciones.',
+        whatItDoes:
+          'Un toque activa/desactiva el modo Step Recording (icono de escritura en LCD) para encender pasos 1–16. Mantener WRITE durante PLAY permite grabar golpes y movimientos de Knobs A/B en vivo.',
+        howToUse: 'Pulsa WRITE para programar paso a paso, o mantenlo pulsado en reproducción para grabar P-Locks con los Knobs A y B.',
+        pos: { x: 60.2, y: 79.8, w: 7.2, h: 7.6 },
+      },
+      {
+        id: 'po-matrix',
+        label: 'MATRIZ 1–16 (Pasos · Notas · FX)',
+        section: 'Secuenciador 1–16',
+        kind: 'pad',
+        summary: '16 botones táctiles: secuenciador de 16 pasos, teclado/pads, selector de sonidos y Punch-in FX.',
+        whatItDoes:
+          'Cumplen 4 funciones según qué tecla mantengas: sin nada tocan el sonido actual; en WRITE encienden pasos; con SOUND/PATTERN eligen sonido/patrón; con FX disparan los 16 efectos.',
+        howToUse: 'En modo WRITE enciende los pasos que quieras; luego sal de WRITE y juega con FX + 1–16 en directo.',
+        pos: { x: 33.0, y: 56.4, w: 27.0, h: 31.0 },
+      },
+    ],
+    shortcuts: [
+      { combo: 'BPM + 1–16', action: 'Ajusta el volumen maestro del Pocket Operator (nivel 1 al 16).' },
+      { combo: 'PATTERN + secuencia de 1–16', action: 'Encadena varios patrones en orden para construir una canción.' },
+      { combo: 'WRITE + PATTERN + destino', action: 'Copia el patrón actual a otra ranura (1–16).' },
+      { combo: 'Mantener WRITE + girar Knobs A/B', action: 'Graba automatizaciones (Parameter Locks) en tiempo real.' },
+      { combo: 'FX + 16', action: 'Limpia / desactiva el efecto Punch-in FX activo.' },
+    ],
+    recipes: [
+      {
+        title: 'Sincronizar un Pocket Operator con el Volca Drum o el TD-3',
+        goal: 'Conectar tu Pocket Operator al resto de tu mesa por cable mini-jack estéreo de 3.5 mm.',
+        steps: [
+          'Conecta SYNC OUT del Volca Drum a la entrada izquierda (IN) del Pocket Operator con un cable TRS 3.5 mm.',
+          'En el Pocket Operator, cambia el modo Sync (combinación con BPM) hasta ver SY2 en la pantalla LCD.',
+          'Pulsa PLAY en el Pocket Operator (quedará esperando) y luego PLAY en el Volca Drum: ambos arrancarán clavados.',
+        ],
+      },
+      {
+        title: 'Transición de directo con Punch-in FX + Pattern Chain',
+        goal: 'Pasar de un loop básico de 16 pasos a un drop con variación.',
+        steps: [
+          'Copia el patrón 1 al patrón 2 (WRITE + PATTERN + 2) y quítale el bombo al patrón 2.',
+          'Encadena 1 → 1 → 2 → 1 manteniendo PATTERN y pulsando 1, 1, 2, 1.',
+          'Cuando entre el patrón 2, mantén FX y combina filtros/stutter en los botones 1–15; suelta en el golpe 1 del drop.',
+        ],
+      },
+    ],
   },
 ];

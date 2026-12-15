@@ -23,6 +23,7 @@ const DIMENSIONS: Record<HardwareSynth['id'], string> = {
   'volca-drum': '193 × 115 × 39 MM · ESCALA REAL',
   'digitakt-v2': '215 × 176 × 63 MM · ESCALA REAL',
   'td3-acid': '305 × 165 × 56 MM · ESCALA REAL',
+  'pocket-operator': '60 × 125 × 18 MM · SERIE COMPLETA PO',
 };
 
 export function HardwareScreen({
@@ -31,7 +32,35 @@ export function HardwareScreen({
   onTryInLab: (patch: SynthPatch) => void;
 }) {
   const [synthId, setSynthId] = useState<HardwareSynth['id']>('volca-drum');
-  const synth = HARDWARE_SYNTHS.find((s) => s.id === synthId) ?? HARDWARE_SYNTHS[0];
+  const baseSynth = HARDWARE_SYNTHS.find((s) => s.id === synthId) ?? HARDWARE_SYNTHS[0];
+  const [variantId, setVariantId] = useState<string>('po-33');
+
+  const activeVariant = baseSynth.variants
+    ? baseSynth.variants.find((v) => v.id === variantId) ?? baseSynth.variants[0]
+    : null;
+
+  const synth: HardwareSynth = useMemo(() => {
+    if (!activeVariant) return baseSynth;
+    return {
+      ...baseSynth,
+      name: `${activeVariant.code} ${activeVariant.name}`,
+      aka: activeVariant.tagline,
+      imageUrl: activeVariant.imageUrl,
+      controls: baseSynth.controls.map((c) => {
+        if (c.id === 'po-right-top') {
+          return { ...c, ...activeVariant.rightTopButton };
+        }
+        if (c.id === 'po-knobs') {
+          return { ...c, ...activeVariant.knobsInfo };
+        }
+        if (c.id === 'po-matrix') {
+          return { ...c, ...activeVariant.matrixInfo };
+        }
+        return c;
+      }),
+      shortcuts: [activeVariant.extraShortcut, ...baseSynth.shortcuts],
+    };
+  }, [baseSynth, activeVariant]);
 
   const [selectedControlId, setSelectedControlId] = useState<string>(synth.controls[0].id);
   const [activeSection, setActiveSection] = useState<string>('Todas');
@@ -89,9 +118,9 @@ export function HardwareScreen({
       </header>
 
       {/* Selector de máquina */}
-      <div className="grid-3">
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14 }}>
         {HARDWARE_SYNTHS.map((item) => {
-          const active = item.id === synth.id;
+          const active = item.id === baseSynth.id;
           return (
             <button
               key={item.id}
@@ -113,17 +142,41 @@ export function HardwareScreen({
                   {item.brand}
                 </span>
                 <span className="mono" style={{ fontSize: 11, fontWeight: 700 }}>
-                  {item.controls.length} CTRL
+                  {item.variants ? `${item.variants.length} MODELOS` : `${item.controls.length} CTRL`}
                 </span>
               </div>
-              <div style={{ fontFamily: 'var(--font-display)', fontSize: 21, fontWeight: 700, textTransform: 'uppercase' }}>
+              <div style={{ fontFamily: 'var(--font-display)', fontSize: 20, fontWeight: 700, textTransform: 'uppercase' }}>
                 {item.name}
               </div>
-              <div style={{ fontSize: 12.5, opacity: active ? 0.85 : 0.72 }}>{item.aka}</div>
+              <div style={{ fontSize: 12.5, opacity: active ? 0.85 : 0.78 }}>{item.aka}</div>
             </button>
           );
         })}
       </div>
+
+      {/* Selector de modelo para familias como Pocket Operator */}
+      {baseSynth.variants && activeVariant && (
+        <div className="panel-tight" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <span className="legend">Elige el modelo de Pocket Operator ({baseSynth.variants.length} reales)</span>
+            <span className="mono" style={{ fontSize: 12, fontWeight: 700 }}>
+              {activeVariant.code} {activeVariant.name.toUpperCase()} — {activeVariant.tagline}
+            </span>
+          </div>
+          <div className="chip-row">
+            {baseSynth.variants.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                className={`chip ${v.id === activeVariant.id ? 'active' : ''}`}
+                onClick={() => setVariantId(v.id)}
+              >
+                {v.code} {v.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* RÉPLICA FÍSICA REAL + MANUAL TÉCNICO */}
       <div

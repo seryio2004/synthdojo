@@ -196,7 +196,7 @@ export function TodayScreen({
           </div>
           <h3 className="h3">Guía de botones (Hardware)</h3>
           <p style={{ margin: 0, fontSize: 13.5, color: 'var(--muted)' }}>
-            Panel interactivo botón a botón del Volca Drum, Digitakt II (v2) y Behringer TD-3 Acid Bass.
+            Guía interactiva botón a botón: Volca Drum, Digitakt II (v2), Behringer TD-3-AM y los 9 Pocket Operators.
           </p>
         </button>
 
