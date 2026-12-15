@@ -7,6 +7,12 @@
   background: #111;
 }
 .machine-bench img { width: 100%; height: auto; display: block; }
+/* Small raster sources: improve tonal separation without pixelating the photo.
+   Control names are rendered as HTML in the numbered legend below. */
+.machine-bench:is([data-synth="digitakt-v2"], [data-synth="td3-acid"]) img {
+  filter: contrast(1.08);
+  image-rendering: auto;
+}
 .machine-hud {
   position: absolute;
   inset: 0;
@@ -21,7 +27,7 @@
   position: absolute;
   left: 2%;
   padding: 4px 7px;
-  background: #101113c9;
+  background: #101113;
   border-radius: 3px;
 }
 .machine-camera { top: 3%; }
@@ -53,7 +59,7 @@
   border-color: #ffffff59;
   box-shadow: 0 0 0 1px #0002;
 }
-.machine-control span {
+.machine-control .machine-control-label {
   display: none;
   position: absolute;
   bottom: calc(100% + 6px);
@@ -67,7 +73,7 @@
   color: #111111;
   font-family: var(--font-mono);
   font-weight: 700;
-  font-size: clamp(10.5px, 1.5cqw, 12.5px);
+  font-size: 13px;
   line-height: 1.25;
   box-shadow: 2px 2px 0 #111111;
   pointer-events: none;
@@ -77,8 +83,8 @@
   background: #d8ff3e12;
   box-shadow: 0 0 9px #d8ff3e66;
 }
-.machine-control:is(:hover, :focus-visible, [aria-pressed=true]) span { display: block; }
-.machine-hud:has(.machine-control:is(:hover, :focus-visible)) .machine-control:not(:hover, :focus-visible) span {
+.machine-control:is(:hover, :focus-visible, [aria-pressed=true]) .machine-control-label { display: block; }
+.machine-hud:has(.machine-control:is(:hover, :focus-visible)) .machine-control:not(:hover, :focus-visible) .machine-control-label {
   display: none;
 }
 .machine-led {
@@ -107,4 +113,80 @@
   background: #ed303066;
   box-shadow: 0 0 12px #ff6b6b;
 }
-.machine-control[data-result] span { display: block; }
+.machine-control[data-result] .machine-control-label { display: block; }
+
+/* Numbers stay inside each hotspot. Full labels flow below the photo so that
+   adjacent knobs never acquire overlapping text, including on narrow screens. */
+.machine-bench[data-legible=true] .machine-hud[data-guides=true] .machine-control .machine-control-label { display: none; }
+.machine-control-number, .machine-legend-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  border: 1px solid #111;
+  border-radius: 3px;
+  background: #f4f1ea;
+  color: #111;
+  font: 700 12px/1 var(--font-mono);
+  letter-spacing: 0;
+}
+.machine-control-number {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.machine-control:is(:hover, :focus-visible, [aria-pressed=true]) .machine-control-number {
+  background: #D8FF3E;
+}
+.machine-control:focus-visible { outline: 2px solid #111; outline-offset: 2px; }
+.machine-legend {
+  padding: 14px;
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 0 0 12px 12px;
+}
+.machine-legend-title {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.machine-legend ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.machine-legend li { min-width: 0; }
+.machine-legend button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 600 13px/1.45 var(--font-mono);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.machine-legend-number { flex-shrink: 0; }
+.machine-legend button:is(:hover, [aria-pressed=true]) {
+  background: #D8FF3E;
+  color: #111;
+}
+.machine-legend button:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+.machine-legend button[data-result=correct] { background: #65ef93; color: #111; }
+.machine-legend button[data-result=wrong] { background: #ff6b6b; color: #111; }

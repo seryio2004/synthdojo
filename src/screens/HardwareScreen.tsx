@@ -312,6 +312,7 @@ export function HardwareScreen({
 
           <RealMachineBench
             synth={synth}
+            showControlLabels={!quiz}
             selectedId={quiz ? '' : guidedStep?.controlId ?? selectedControl.id}
             feedback={quiz?.answer && quizTarget ? { correctId: quizTarget.id, answerId: quiz.answer } : undefined}
             onSelect={quiz ? answerQuiz : setSelectedControlId}

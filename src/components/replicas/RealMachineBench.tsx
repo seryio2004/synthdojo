@@ -10,6 +10,7 @@ type Props = {
   onSelect: (id: string) => void;
   liveStep: number;
   running: boolean;
+  showControlLabels?: boolean;
   feedback?: { correctId: string; answerId: string };
 };
 
@@ -29,33 +30,52 @@ function ledPosition(id: HardwareSynth['id'], step: number) {
   }
 }
 
-export function RealMachineBench({ synth, selectedId, onSelect, liveStep, running, feedback }: Props) {
+export function RealMachineBench({ synth, selectedId, onSelect, liveStep, running, feedback, showControlLabels = true }: Props) {
   const { t } = useI18n();
   const [guides, setGuides] = useState(true);
   const led = ledPosition(synth.id, liveStep);
+  const hasLegend = showControlLabels && (synth.id === 'digitakt-v2' || synth.id === 'td3-acid');
+  const controlResult = (id: string) => feedback
+    ? id === feedback.correctId ? 'correct' : id === feedback.answerId ? 'wrong' : undefined
+    : undefined;
 
   return (
-    <div className="machine-bench">
-      <img src={synth.imageUrl} alt={`${synth.brand} ${synth.name}, vista cenital`} />
-      <div className="machine-hud" data-guides={guides}>
-        <span className="machine-camera">REC / LIVE CAM</span>
-        <span className="machine-angle">TOP-DOWN BENCH</span>
-        <button type="button" className="machine-toggle" aria-pressed={guides}
-          onClick={() => setGuides(value => !value)}>
-          <Scan size={13} /> {t('Retículas', 'Guides')}
-        </button>
-        {synth.controls.map(({ id, pos: { x, y, w, h }, label }) => (
-          <button key={id} type="button" className="machine-control"
-            data-result={feedback ? id === feedback.correctId ? 'correct' : id === feedback.answerId ? 'wrong' : undefined : undefined}
-            aria-label={label} aria-pressed={selectedId === id}
-            onClick={() => onSelect(id)}
-            style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}>
-            <span style={{ left: `clamp(${19 - x}cqw, 50%, ${81 - x}cqw)` }}>{label}</span>
+    <div className="machine-replica">
+      <div className="machine-bench" data-legible={hasLegend} data-synth={synth.id}>
+        <img src={synth.imageUrl} alt={`${synth.brand} ${synth.name}, vista cenital`} />
+        <div className="machine-hud" data-guides={guides}>
+          <span className="machine-camera">REC / LIVE CAM</span>
+          <span className="machine-angle">TOP-DOWN BENCH</span>
+          <button type="button" className="machine-toggle" aria-pressed={guides}
+            onClick={() => setGuides(value => !value)}>
+            <Scan size={13} /> {hasLegend ? t('Etiquetas', 'Labels') : t('Retículas', 'Guides')}
           </button>
-        ))}
-        <span key={liveStep} aria-hidden="true" className="machine-led"
-          style={{ left: `${led.x}%`, top: `${led.y}%`, animationPlayState: running ? 'running' : 'paused' }} />
+          {synth.controls.map(({ id, pos: { x, y, w, h }, label }, index) => (
+            <button key={id} type="button" className="machine-control"
+              data-result={controlResult(id)}
+              aria-label={label} aria-pressed={selectedId === id}
+              onClick={() => onSelect(id)}
+              style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}>
+              {hasLegend && guides && <span className="machine-control-number" aria-hidden="true">{index + 1}</span>}
+              <span className="machine-control-label" style={{ left: `clamp(${19 - x}cqw, 50%, ${81 - x}cqw)` }}>{label}</span>
+            </button>
+          ))}
+          <span key={liveStep} aria-hidden="true" className="machine-led"
+            style={{ left: `${led.x}%`, top: `${led.y}%`, animationPlayState: running ? 'running' : 'paused' }} />
+        </div>
       </div>
+      {hasLegend && guides && <div className="machine-legend">
+        <p className="machine-legend-title">{t('Controles · pulsa un número o su etiqueta', 'Controls · select a number or its label')}</p>
+        <ol aria-label={t('Leyenda de controles', 'Control legend')}>
+          {synth.controls.map(({ id, label }, index) => <li key={id}>
+            <button type="button" aria-pressed={selectedId === id} data-result={controlResult(id)}
+              onClick={() => onSelect(id)}>
+              <span className="machine-legend-number" aria-hidden="true">{index + 1}</span>
+              <span>{label}</span>
+            </button>
+          </li>)}
+        </ol>
+      </div>}
     </div>
   );
 }
