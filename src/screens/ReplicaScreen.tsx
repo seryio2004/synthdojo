@@ -16,12 +16,14 @@ import { PianoKeyboard } from '../components/PianoKeyboard';
 import { EarTraining } from '../components/replicas/EarTraining';
 import { SynthPanel } from '../components/SynthPanel';
 import { difficultyLabel, REPLICA_EXERCISES, type ReplicaExercise } from '../core/exercises';
+import { generateReplicaExercise, isGeneratedExercise } from '../core/exerciseGenerator';
 import { useI18n } from '../core/i18n';
 import type { SynthPatch } from '../core/patch';
 import type { DojoState } from '../core/progressStore';
 import { evaluatePatch, type PatchEvaluation, type PatchSection } from '../core/scoring';
 
 function sectionLabel(s: PatchSection, locale: 'es' | 'en'): string {
+  if (s === 'fx') return 'FX';
   if (locale === 'en') {
     return s === 'osc' ? 'Oscillators' : s === 'filter' ? 'Filter' : s === 'envelope' ? 'ADSR' : 'LFO';
   }
@@ -40,6 +42,7 @@ export function ReplicaScreen({
   onRecordAttempt: (exerciseId: string, score: number, passed: boolean, xp: number) => void;
 }) {
   const { locale, t } = useI18n();
+  const [randomDifficulty, setRandomDifficulty] = useState<ReplicaExercise['difficulty']>('Básico');
   const [earTraining, setEarTraining] = useState(false);
   const [selected, setSelected] = useState<ReplicaExercise | null>(() =>
     initialExerciseId ? REPLICA_EXERCISES.find((e) => e.id === initialExerciseId) ?? null : null,
@@ -71,11 +74,17 @@ export function ReplicaScreen({
         }}
         onSelectNext={() => {
           synthEngine.stopPhrase();
+          if (isGeneratedExercise(selected)) {
+            setSelected(generateReplicaExercise(selected.difficulty));
+            return;
+          }
           const idx = REPLICA_EXERCISES.findIndex((e) => e.id === selected.id);
           const next = REPLICA_EXERCISES[(idx + 1) % REPLICA_EXERCISES.length];
           setSelected(next);
         }}
-        onRecordAttempt={onRecordAttempt}
+        onRecordAttempt={(...args) => {
+          if (!isGeneratedExercise(selected)) onRecordAttempt(...args);
+        }}
       />
     );
   }
@@ -105,6 +114,23 @@ export function ReplicaScreen({
         <button type="button" className="btn btn-primary" onClick={() => setEarTraining(true)}>
           <Ear size={16} /> {t('Iniciar ronda', 'Start round')}
         </button>
+      </section>
+
+      <section className="panel">
+        <h2 className="h2">{t('Retos infinitos', 'Infinite challenges')}</h2>
+        <p className="subtitle">{t('Objetivos nuevos en cada intento. Práctica libre sin XP.', 'Fresh targets every time. Free practice without XP.')}</p>
+        <div className="chip-row">
+          <label htmlFor="random-difficulty">{t('Dificultad', 'Difficulty')}</label>
+          <select id="random-difficulty" className="btn" value={randomDifficulty}
+            onChange={(event) => setRandomDifficulty(event.target.value as ReplicaExercise['difficulty'])}>
+            {(['Básico', 'Intermedio', 'Avanzado'] as const).map((difficulty) => (
+              <option key={difficulty} value={difficulty}>{difficultyLabel(difficulty, locale)}</option>
+            ))}
+          </select>
+          <button type="button" className="btn btn-primary" onClick={() => setSelected(generateReplicaExercise(randomDifficulty))}>
+            <Sparkles size={16} /> {t('Iniciar reto aleatorio', 'Start random challenge')}
+          </button>
+        </div>
       </section>
 
       <div className="grid-2">
@@ -245,6 +271,11 @@ function ActiveReplicaExercise({
           <span className="badge" style={{ background: 'var(--accent-soft)', color: 'var(--accent-text)' }}>
             {difficultyLabel(exercise.difficulty, locale)}
           </span>
+          {isGeneratedExercise(exercise) && (
+            <button type="button" className="btn btn-sm" onClick={onSelectNext}>
+              <Sparkles size={15} /> {t('Siguiente reto aleatorio', 'Next random challenge')}
+            </button>
+          )}
           {bestScore > 0 && (
             <span className="mono" style={{ fontSize: 12.5, color: 'var(--muted)' }}>
               {t('Récord', 'Best')}: {bestScore}%
@@ -430,7 +461,7 @@ function ActiveReplicaExercise({
           synthEngine.updateLivePatch(next);
         }}
         activeSections={exercise.sections}
-        showFx={false}
+        showFx={exercise.sections.includes('fx')}
       />
 
       <div className="panel-tight">
