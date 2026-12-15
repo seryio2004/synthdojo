@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useI18n } from '../core/i18n';
 
 type KeyDef = {
   offset: number; // semitonos desde C de la octava base
@@ -43,6 +44,7 @@ export function PianoKeyboard({
   onNoteOff: (midi: number) => void;
   enableComputerKeyboard?: boolean;
 }) {
+  const { t } = useI18n();
   const [activeNotes, setActiveNotes] = useState<Set<number>>(new Set());
   const activeRef = useRef<Set<number>>(new Set());
 
@@ -107,9 +109,9 @@ export function PianoKeyboard({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span className="legend">Teclado</span>
+          <span className="legend">{t('Teclado', 'Keyboard')}</span>
           <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-            Usa <span className="mono">A–L</span> para tocar · <span className="mono">Z / X</span> octava
+            {t('Usa', 'Use')} <span className="mono">A–L</span> {t('para tocar', 'to play')} · <span className="mono">Z / X</span> {t('octava', 'octave')}
           </span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

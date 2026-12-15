@@ -1,8 +1,9 @@
+import { useI18n } from '../core/i18n';
 import {
-  FILTER_LABELS,
+  filterLabel,
   INIT_PATCH,
-  LFO_TARGET_LABELS,
-  WAVE_LABELS,
+  lfoTargetLabel,
+  waveLabel,
   type FilterKind,
   type LfoTarget,
   type SynthPatch,
@@ -38,6 +39,7 @@ export function SynthPanel({
   activeSections?: PatchSection[];
   showFx?: boolean;
 }) {
+  const { locale, t } = useI18n();
   const set = <K extends keyof SynthPatch>(key: K, val: SynthPatch[K]) => {
     onChange({ ...patch, [key]: val });
   };
@@ -78,7 +80,7 @@ export function SynthPanel({
         <div className="oled-screen">
           <div className="oled-label">OSC 1 / OCT</div>
           <div className="oled-value">
-            {WAVE_LABELS[patch.osc1Wave].toUpperCase()} {patch.osc1Octave >= 0 ? `+${patch.osc1Octave}` : patch.osc1Octave}
+            {waveLabel(patch.osc1Wave, locale).toUpperCase()} {patch.osc1Octave >= 0 ? `+${patch.osc1Octave}` : patch.osc1Octave}
           </div>
         </div>
         <div className="oled-screen">
@@ -107,7 +109,7 @@ export function SynthPanel({
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span className="module-dot" style={{ background: '#FF7849', color: '#FF7849' }} />
                 <span className="legend" style={{ color: '#F4F1EA' }}>
-                  01 · VCO / Osciladores
+                  {t('01 · VCO / Osciladores', '01 · VCO / Oscillators')}
                 </span>
               </div>
               <div className="chip-row">
@@ -126,7 +128,7 @@ export function SynthPanel({
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span className="legend">OSC 1 Onda</span>
+                <span className="legend">{t('OSC 1 Onda', 'OSC 1 Wave')}</span>
                 <div className="chip-row">
                   {WAVES.map((w) => (
                     <button
@@ -135,14 +137,14 @@ export function SynthPanel({
                       className={`chip ${patch.osc1Wave === w ? 'active' : ''}`}
                       onClick={() => set('osc1Wave', w)}
                     >
-                      {WAVE_LABELS[w]}
+                      {waveLabel(w, locale)}
                     </button>
                   ))}
                 </div>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span className="legend">OSC 2 Onda</span>
+                <span className="legend">{t('OSC 2 Onda', 'OSC 2 Wave')}</span>
                 <div className="chip-row">
                   {WAVES.map((w) => (
                     <button
@@ -151,7 +153,7 @@ export function SynthPanel({
                       className={`chip ${patch.osc2Wave === w ? 'active' : ''}`}
                       onClick={() => set('osc2Wave', w)}
                     >
-                      {WAVE_LABELS[w]}
+                      {waveLabel(w, locale)}
                     </button>
                   ))}
                 </div>
@@ -182,7 +184,7 @@ export function SynthPanel({
                 onChange={(v) => set('osc2Detune', v)}
               />
               <Knob
-                label="Semitonos"
+                label={t('Semitonos', 'Semitones')}
                 value={patch.osc2Semi}
                 min={-12}
                 max={12}
@@ -214,7 +216,7 @@ export function SynthPanel({
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span className="module-dot" style={{ background: '#D8FF3E', color: '#D8FF3E' }} />
                 <span className="legend" style={{ color: '#F4F1EA' }}>
-                  02 · VCF / Filtro
+                  {t('02 · VCF / Filtro', '02 · VCF / Filter')}
                 </span>
               </div>
               <div className="chip-row">
@@ -225,7 +227,7 @@ export function SynthPanel({
                     className={`chip ${patch.filterType === f ? 'active' : ''}`}
                     onClick={() => set('filterType', f)}
                   >
-                    {FILTER_LABELS[f]}
+                    {filterLabel(f, locale)}
                   </button>
                 ))}
               </div>
@@ -246,7 +248,7 @@ export function SynthPanel({
                 onChange={(v) => set('filterCutoff', v)}
               />
               <Knob
-                label="Resonancia"
+                label={t('Resonancia', 'Resonance')}
                 value={patch.filterResonance}
                 min={0.5}
                 max={18}
@@ -258,7 +260,7 @@ export function SynthPanel({
                 onChange={(v) => set('filterResonance', v)}
               />
               <Knob
-                label="Env → Filtro"
+                label={t('Env → Filtro', 'Env → Filter')}
                 value={patch.filterEnvAmount}
                 min={0}
                 max={8000}
@@ -352,14 +354,14 @@ export function SynthPanel({
               </div>
               {isVisible('modulation') && (
                 <div className="chip-row">
-                  {LFO_TARGETS.map((t) => (
+                  {LFO_TARGETS.map((tTarget) => (
                     <button
-                      key={t}
+                      key={tTarget}
                       type="button"
-                      className={`chip ${patch.lfoTarget === t ? 'active' : ''}`}
-                      onClick={() => set('lfoTarget', t)}
+                      className={`chip ${patch.lfoTarget === tTarget ? 'active' : ''}`}
+                      onClick={() => set('lfoTarget', tTarget)}
                     >
-                      {LFO_TARGET_LABELS[t]}
+                      {lfoTargetLabel(tTarget, locale)}
                     </button>
                   ))}
                 </div>

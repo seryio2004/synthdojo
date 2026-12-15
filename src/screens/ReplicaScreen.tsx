@@ -14,10 +14,18 @@ import { synthEngine } from '../audio/synthEngine';
 import { Oscilloscope } from '../components/Oscilloscope';
 import { PianoKeyboard } from '../components/PianoKeyboard';
 import { SynthPanel } from '../components/SynthPanel';
-import { REPLICA_EXERCISES, type ReplicaExercise } from '../core/exercises';
+import { difficultyLabel, REPLICA_EXERCISES, type ReplicaExercise } from '../core/exercises';
+import { useI18n } from '../core/i18n';
 import type { SynthPatch } from '../core/patch';
 import type { DojoState } from '../core/progressStore';
-import { evaluatePatch, type PatchEvaluation } from '../core/scoring';
+import { evaluatePatch, type PatchEvaluation, type PatchSection } from '../core/scoring';
+
+function sectionLabel(s: PatchSection, locale: 'es' | 'en'): string {
+  if (locale === 'en') {
+    return s === 'osc' ? 'Oscillators' : s === 'filter' ? 'Filter' : s === 'envelope' ? 'ADSR' : 'LFO';
+  }
+  return s === 'osc' ? 'Osciladores' : s === 'filter' ? 'Filtro' : s === 'envelope' ? 'ADSR' : 'LFO';
+}
 
 export function ReplicaScreen({
   state,
@@ -30,6 +38,7 @@ export function ReplicaScreen({
   onClearInitial: () => void;
   onRecordAttempt: (exerciseId: string, score: number, passed: boolean, xp: number) => void;
 }) {
+  const { locale, t } = useI18n();
   const [selected, setSelected] = useState<ReplicaExercise | null>(() =>
     initialExerciseId ? REPLICA_EXERCISES.find((e) => e.id === initialExerciseId) ?? null : null,
   );
@@ -66,13 +75,17 @@ export function ReplicaScreen({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <header className="page-header" style={{ marginBottom: 4 }}>
         <div>
-          <span className="legend">Entrenamiento auditivo de síntesis</span>
+          <span className="legend">
+            {t('Entrenamiento auditivo de síntesis', 'Synthesis ear training')}
+          </span>
           <h1 className="title" style={{ marginTop: 4 }}>
-            Replicar tonos
+            {t('Replicar tonos', 'Match tones')}
           </h1>
           <p className="subtitle">
-            Escucha el tono objetivo (A), ajusta tu sintetizador (B) y comprueba cuánto te acercas.
-            Cada reto aísla los módulos clave para que entrenes el oído sin abrumarte.
+            {t(
+              'Escucha el tono objetivo (A), ajusta tu sintetizador (B) y comprueba cuánto te acercas. Cada reto aísla los módulos clave para que entrenes el oído sin abrumarte.',
+              'Listen to the target tone (A), dial your synth (B), and check how close you get. Each challenge isolates the key modules so you train your ear step by step.',
+            )}
           </p>
         </div>
       </header>
@@ -93,7 +106,7 @@ export function ReplicaScreen({
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 12,
-                borderColor: done ? 'color-mix(in srgb, var(--success) 45%, var(--line))' : undefined,
+                borderColor: done ? 'var(--success)' : undefined,
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -115,7 +128,7 @@ export function ReplicaScreen({
                             : 'var(--warning)',
                     }}
                   >
-                    {ex.difficulty}
+                    {difficultyLabel(ex.difficulty, locale)}
                   </span>
                   <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
                     +{ex.xp} XP
@@ -128,30 +141,24 @@ export function ReplicaScreen({
                   </span>
                 ) : rec ? (
                   <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
-                    Mejor: {rec.bestScore}%
+                    {t('Mejor', 'Best')}: {rec.bestScore}%
                   </span>
                 ) : null}
               </div>
 
               <div>
                 <h2 className="h2" style={{ fontSize: 19 }}>
-                  {ex.title}
+                  {locale === 'en' ? ex.titleEn : ex.title}
                 </h2>
-                <p style={{ margin: '5px 0 0', fontSize: 13.5, color: 'var(--muted)' }}>
-                  {ex.subtitle}
+                <p style={{ margin: '5px 0 0', fontSize: 14, color: 'var(--muted)' }}>
+                  {locale === 'en' ? ex.subtitleEn : ex.subtitle}
                 </p>
               </div>
 
               <div className="chip-row" style={{ marginTop: 'auto' }}>
                 {ex.sections.map((s) => (
                   <span key={s} className="badge" style={{ background: 'var(--sunken)', color: 'var(--muted)' }}>
-                    {s === 'osc'
-                      ? 'Osciladores'
-                      : s === 'filter'
-                        ? 'Filtro'
-                        : s === 'envelope'
-                          ? 'ADSR'
-                          : 'LFO'}
+                    {sectionLabel(s, locale)}
                   </span>
                 ))}
               </div>
@@ -176,6 +183,7 @@ function ActiveReplicaExercise({
   onSelectNext: () => void;
   onRecordAttempt: (exerciseId: string, score: number, passed: boolean, xp: number) => void;
 }) {
+  const { locale, t } = useI18n();
   const [userPatch, setUserPatch] = useState<SynthPatch>(() => ({ ...exercise.startPatch }));
   const [octave, setOctave] = useState(3);
   const [playing, setPlaying] = useState<'none' | 'target' | 'user'>('none');
@@ -183,7 +191,8 @@ function ActiveReplicaExercise({
   const [revealedClues, setRevealedClues] = useState(0);
   const [showSolution, setShowSolution] = useState(false);
 
-  // Resetear al cambiar de ejercicio
+  const clues = locale === 'en' ? exercise.cluesEn : exercise.clues;
+
   useEffect(() => {
     setUserPatch({ ...exercise.startPatch });
     setEvaluation(null);
@@ -204,25 +213,24 @@ function ActiveReplicaExercise({
   };
 
   const handleCheck = () => {
-    const res = evaluatePatch(userPatch, exercise.targetPatch, exercise.sections);
+    const res = evaluatePatch(userPatch, exercise.targetPatch, exercise.sections, 82, locale);
     setEvaluation(res);
     onRecordAttempt(exercise.id, res.totalScore, res.passed, exercise.xp);
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* Cabecera */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <button type="button" className="btn btn-sm" onClick={onBack}>
-          <ArrowLeft size={15} /> Todos los retos
+          <ArrowLeft size={15} /> {t('Todos los retos', 'All challenges')}
         </button>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <span className="badge" style={{ background: 'var(--accent-soft)', color: 'var(--accent-text)' }}>
-            {exercise.difficulty}
+            {difficultyLabel(exercise.difficulty, locale)}
           </span>
           {bestScore > 0 && (
             <span className="mono" style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-              Récord: {bestScore}%
+              {t('Récord', 'Best')}: {bestScore}%
             </span>
           )}
         </div>
@@ -230,36 +238,29 @@ function ActiveReplicaExercise({
 
       <div>
         <h1 className="title" style={{ fontSize: 27 }}>
-          {exercise.title}
+          {locale === 'en' ? exercise.titleEn : exercise.title}
         </h1>
-        <p className="subtitle">{exercise.subtitle}</p>
+        <p className="subtitle">{locale === 'en' ? exercise.subtitleEn : exercise.subtitle}</p>
       </div>
 
-      {/* Barra de comparación A/B + Osciloscopio */}
       <div className="panel" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', gap: 18, alignItems: 'center' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <span className="legend">Comparador A / B</span>
+          <span className="legend">{t('Comparador A / B', 'A / B Comparator')}</span>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={playTarget}
-            >
-              <Ear size={16} /> {playing === 'target' ? 'Sonando Objetivo (A)…' : 'Escuchar Objetivo (A)'}
+            <button type="button" className="btn btn-primary" onClick={playTarget}>
+              <Ear size={16} />{' '}
+              {playing === 'target'
+                ? t('Sonando Objetivo (A)…', 'Playing Target (A)…')
+                : t('Escuchar Objetivo (A)', 'Listen Target (A)')}
             </button>
-            <button
-              type="button"
-              className="btn btn-soft"
-              onClick={playUser}
-            >
-              <Volume2 size={16} /> {playing === 'user' ? 'Sonando Tu Patch (B)…' : 'Escuchar Tu Patch (B)'}
+            <button type="button" className="btn btn-soft" onClick={playUser}>
+              <Volume2 size={16} />{' '}
+              {playing === 'user'
+                ? t('Sonando Tu Patch (B)…', 'Playing Your Patch (B)…')
+                : t('Escuchar Tu Patch (B)', 'Listen Your Patch (B)')}
             </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={handleCheck}
-            >
-              <Sparkles size={16} /> Comprobar tono
+            <button type="button" className="btn" onClick={handleCheck}>
+              <Sparkles size={16} /> {t('Comprobar tono', 'Check tone')}
             </button>
           </div>
 
@@ -267,10 +268,10 @@ function ActiveReplicaExercise({
             <button
               type="button"
               className="btn btn-sm"
-              disabled={revealedClues >= exercise.clues.length}
-              onClick={() => setRevealedClues((c) => Math.min(exercise.clues.length, c + 1))}
+              disabled={revealedClues >= clues.length}
+              onClick={() => setRevealedClues((c) => Math.min(clues.length, c + 1))}
             >
-              <HelpCircle size={14} /> Pista ({revealedClues}/{exercise.clues.length})
+              <HelpCircle size={14} /> {t('Pista', 'Hint')} ({revealedClues}/{clues.length})
             </button>
             <button
               type="button"
@@ -280,7 +281,7 @@ function ActiveReplicaExercise({
                 setEvaluation(null);
               }}
             >
-              <RotateCcw size={14} /> Reiniciar mandos
+              <RotateCcw size={14} /> {t('Reiniciar mandos', 'Reset knobs')}
             </button>
             <button
               type="button"
@@ -292,7 +293,8 @@ function ActiveReplicaExercise({
                 }
               }}
             >
-              <Eye size={14} /> {showSolution ? 'Ocultar solución' : 'Cargar solución'}
+              <Eye size={14} />{' '}
+              {showSolution ? t('Ocultar solución', 'Hide solution') : t('Cargar solución', 'Load solution')}
             </button>
           </div>
         </div>
@@ -300,25 +302,27 @@ function ActiveReplicaExercise({
         <Oscilloscope
           getAnalyser={() => synthEngine.getAnalyser()}
           height={94}
-          label={playing === 'target' ? 'Osciloscopio · Objetivo (A)' : 'Osciloscopio · En vivo'}
+          label={
+            playing === 'target'
+              ? t('Osciloscopio · Objetivo (A)', 'Scope · Target (A)')
+              : t('Osciloscopio · En vivo', 'Scope · Live')
+          }
         />
       </div>
 
-      {/* Pistas reveladas */}
       {revealedClues > 0 && (
-        <div className="panel-tight" style={{ background: 'var(--info-soft)', borderColor: 'color-mix(in srgb, var(--info) 35%, transparent)' }}>
+        <div className="panel-tight" style={{ background: 'var(--info-soft)' }}>
           <span className="legend" style={{ color: 'var(--info)' }}>
-            Pistas auditivas
+            {t('Pistas auditivas', 'Listening hints')}
           </span>
-          <ul style={{ margin: '8px 0 0', paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13.5 }}>
-            {exercise.clues.slice(0, revealedClues).map((c, idx) => (
+          <ul style={{ margin: '8px 0 0', paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14 }}>
+            {clues.slice(0, revealedClues).map((c, idx) => (
               <li key={idx}>{c}</li>
             ))}
           </ul>
         </div>
       )}
 
-      {/* Resultado de evaluación */}
       {evaluation && (
         <div
           className="panel"
@@ -335,7 +339,9 @@ function ActiveReplicaExercise({
                 className="legend"
                 style={{ color: evaluation.passed ? 'var(--success)' : 'var(--warning)' }}
               >
-                {evaluation.passed ? '¡Tono replicado!' : 'Sigue afinando el oído'}
+                {evaluation.passed
+                  ? t('¡Tono replicado!', 'Tone matched!')
+                  : t('Sigue afinando el oído', 'Keep dialing it in')}
               </span>
               <p style={{ margin: '4px 0 0', fontSize: 14.5 }}>{evaluation.topAdvice}</p>
             </div>
@@ -344,15 +350,15 @@ function ActiveReplicaExercise({
                 className="mono"
                 style={{
                   fontSize: 30,
-                  fontWeight: 600,
-                  color: evaluation.passed ? 'var(--success)' : 'var(--accent-text)',
+                  fontWeight: 700,
+                  color: evaluation.passed ? 'var(--success)' : 'var(--fg)',
                 }}
               >
                 {evaluation.totalScore}%
               </div>
               {evaluation.passed && (
                 <button type="button" className="btn btn-primary" onClick={onSelectNext}>
-                  <Play size={15} /> Siguiente reto
+                  <Play size={15} /> {t('Siguiente reto', 'Next challenge')}
                 </button>
               )}
             </div>
@@ -376,7 +382,7 @@ function ActiveReplicaExercise({
                   className="mono"
                   style={{
                     fontSize: 12.5,
-                    fontWeight: 600,
+                    fontWeight: 700,
                     color:
                       item.status === 'perfect'
                         ? 'var(--success)'
@@ -392,15 +398,14 @@ function ActiveReplicaExercise({
           </div>
 
           {evaluation.passed && (
-            <div style={{ fontSize: 13.5, color: 'var(--muted)', borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-              <strong style={{ color: 'var(--ink)' }}>Qué has aprendido: </strong>
-              {exercise.takeaway}
+            <div style={{ fontSize: 14, color: 'var(--muted)', borderTop: '2px solid var(--line)', paddingTop: 10 }}>
+              <strong style={{ color: 'var(--fg)' }}>{t('Qué has aprendido: ', 'Key takeaway: ')}</strong>
+              {locale === 'en' ? exercise.takeawayEn : exercise.takeaway}
             </div>
           )}
         </div>
       )}
 
-      {/* Rack del sintetizador enfocado en las secciones del reto */}
       <SynthPanel
         patch={userPatch}
         onChange={(next) => {
@@ -411,7 +416,6 @@ function ActiveReplicaExercise({
         showFx={false}
       />
 
-      {/* Teclado para probar notas sueltas */}
       <div className="panel-tight">
         <PianoKeyboard
           octave={octave}

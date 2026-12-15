@@ -1,3 +1,4 @@
+import type { Locale } from './i18n';
 import type { SynthPatch } from './patch';
 
 export type PatchSection = 'osc' | 'filter' | 'envelope' | 'modulation';
@@ -50,7 +51,9 @@ export function evaluatePatch(
   target: SynthPatch,
   sections: PatchSection[],
   passThreshold = 82,
+  locale: Locale = 'es',
 ): PatchEvaluation {
+  const tr = (es: string, en: string) => (locale === 'en' ? en : es);
   const items: ParamFeedback[] = [];
 
   if (sections.includes('osc')) {
@@ -58,12 +61,15 @@ export function evaluatePatch(
     items.push({
       section: 'osc',
       param: 'osc1Wave',
-      label: 'Forma de onda (OSC 1)',
+      label: tr('Forma de onda (OSC 1)', 'Waveform (OSC 1)'),
       score: waveScore,
       status: statusFrom(waveScore),
       hint:
         waveScore < 1
-          ? 'Escucha los armónicos: seno es pura, triángulo suave, cuadrada hueca y sierra brillante.'
+          ? tr(
+              'Escucha los armónicos: seno es pura, triángulo suave, cuadrada hueca y sierra brillante.',
+              'Listen to the harmonics: sine is pure, triangle soft, square hollow, and saw bright.',
+            )
           : undefined,
     });
 
@@ -71,14 +77,14 @@ export function evaluatePatch(
     items.push({
       section: 'osc',
       param: 'osc1Octave',
-      label: 'Octava (OSC 1)',
+      label: tr('Octava (OSC 1)', 'Octave (OSC 1)'),
       score: octScore,
       status: statusFrom(octScore),
       hint:
         octScore < 0.85
           ? actual.osc1Octave < target.osc1Octave
-            ? 'Tu tono suena más grave: sube la octava.'
-            : 'Tu tono suena más agudo: baja la octava.'
+            ? tr('Tu tono suena más grave: sube la octava.', 'Your tone is too low: raise the octave.')
+            : tr('Tu tono suena más agudo: baja la octava.', 'Your tone is too high: lower the octave.')
           : undefined,
     });
 
@@ -87,14 +93,14 @@ export function evaluatePatch(
       items.push({
         section: 'osc',
         param: 'osc2Mix',
-        label: 'Mezcla OSC 2',
+        label: tr('Mezcla OSC 2', 'OSC 2 Mix'),
         score: mixScore,
         status: statusFrom(mixScore),
         hint:
           mixScore < 0.85
             ? actual.osc2Mix < target.osc2Mix
-              ? 'Falta cuerpo del segundo oscilador: sube Mix OSC 2.'
-              : 'Demasiado peso en OSC 2: baja su mezcla.'
+              ? tr('Falta cuerpo del segundo oscilador: sube Mix OSC 2.', 'Needs more body from the second oscillator: raise OSC 2 Mix.')
+              : tr('Demasiado peso en OSC 2: baja su mezcla.', 'Too much OSC 2: lower its mix.')
             : undefined,
       });
 
@@ -102,14 +108,14 @@ export function evaluatePatch(
       items.push({
         section: 'osc',
         param: 'osc2Detune',
-        label: 'Desafinación (Detune)',
+        label: tr('Desafinación (Detune)', 'Detune'),
         score: detuneScore,
         status: statusFrom(detuneScore),
         hint:
           detuneScore < 0.85
             ? Math.abs(actual.osc2Detune) < Math.abs(target.osc2Detune)
-              ? 'El objetivo tiene más grosor/chorus: añade algo de Detune.'
-              : 'Tu sonido bate demasiado: reduce el Detune.'
+              ? tr('El objetivo tiene más grosor/chorus: añade algo de Detune.', 'The target sounds thicker/chorused: add some Detune.')
+              : tr('Tu sonido bate demasiado: reduce el Detune.', 'Too much beating: reduce Detune.')
             : undefined,
       });
     }
@@ -120,12 +126,15 @@ export function evaluatePatch(
     items.push({
       section: 'filter',
       param: 'filterType',
-      label: 'Tipo de filtro',
+      label: tr('Tipo de filtro', 'Filter type'),
       score: typeScore,
       status: statusFrom(typeScore),
       hint:
         typeScore < 1
-          ? 'Comprueba si el objetivo recorta agudos (LP), graves (HP) o deja una banda (BP).'
+          ? tr(
+              'Comprueba si el objetivo recorta agudos (LP), graves (HP) o deja una banda (BP).',
+              'Check whether the target cuts highs (LP), lows (HP), or isolates a band (BP).',
+            )
           : undefined,
     });
 
@@ -133,14 +142,14 @@ export function evaluatePatch(
     items.push({
       section: 'filter',
       param: 'filterCutoff',
-      label: 'Corte (Cutoff)',
+      label: tr('Corte (Cutoff)', 'Filter Cutoff'),
       score: cutoffScore,
       status: statusFrom(cutoffScore),
       hint:
         cutoffScore < 0.85
           ? actual.filterCutoff < target.filterCutoff
-            ? 'Tu tono está demasiado apagado: abre el Cutoff.'
-            : 'Tu tono tiene demasiados agudos: cierra el Cutoff.'
+            ? tr('Tu tono está demasiado apagado: abre el Cutoff.', 'Your tone is too dull: open the Cutoff.')
+            : tr('Tu tono tiene demasiados agudos: cierra el Cutoff.', 'Your tone is too bright: close the Cutoff.')
           : undefined,
     });
 
@@ -148,14 +157,14 @@ export function evaluatePatch(
     items.push({
       section: 'filter',
       param: 'filterResonance',
-      label: 'Resonancia (Q)',
+      label: tr('Resonancia (Q)', 'Resonance (Q)'),
       score: resScore,
       status: statusFrom(resScore),
       hint:
         resScore < 0.85
           ? actual.filterResonance < target.filterResonance
-            ? 'Falta pico nasal/ácido en el filtro: sube la Resonancia.'
-            : 'El pico del filtro silba demasiado: baja la Resonancia.'
+            ? tr('Falta pico nasal/ácido en el filtro: sube la Resonancia.', 'Missing resonant/acid peak: raise Resonance.')
+            : tr('El pico del filtro silba demasiado: baja la Resonancia.', 'Filter peak is ringing too much: lower Resonance.')
           : undefined,
     });
 
@@ -164,14 +173,14 @@ export function evaluatePatch(
       items.push({
         section: 'filter',
         param: 'filterEnvAmount',
-        label: 'Envolvente al filtro',
+        label: tr('Envolvente al filtro', 'Env → Filter'),
         score: envAmtScore,
         status: statusFrom(envAmtScore),
         hint:
           envAmtScore < 0.85
             ? actual.filterEnvAmount < target.filterEnvAmount
-              ? 'Al inicio de la nota falta mordida de filtro: sube Env -> Filtro.'
-              : 'El golpe inicial del filtro es excesivo: baja Env -> Filtro.'
+              ? tr('Al inicio de la nota falta mordida de filtro: sube Env → Filtro.', 'Needs more filter snap on note attack: raise Env → Filter.')
+              : tr('El golpe inicial del filtro es excesivo: baja Env → Filtro.', 'Initial filter snap is too strong: lower Env → Filter.')
             : undefined,
       });
     }
@@ -182,14 +191,14 @@ export function evaluatePatch(
     items.push({
       section: 'envelope',
       param: 'attack',
-      label: 'Ataque (Attack)',
+      label: tr('Ataque (Attack)', 'Attack'),
       score: attackScore,
       status: statusFrom(attackScore),
       hint:
         attackScore < 0.85
           ? actual.attack < target.attack
-            ? 'Tu nota entra demasiado brusca: sube el Attack para suavizar la entrada.'
-            : 'Tu nota tarda demasiado en arrancar: baja el Attack.'
+            ? tr('Tu nota entra demasiado brusca: sube el Attack para suavizar la entrada.', 'Note starts too abruptly: raise Attack to soften the onset.')
+            : tr('Tu nota tarda demasiado en arrancar: baja el Attack.', 'Note fades in too slowly: lower Attack.')
           : undefined,
     });
 
@@ -197,14 +206,14 @@ export function evaluatePatch(
     items.push({
       section: 'envelope',
       param: 'decay',
-      label: 'Caída (Decay)',
+      label: tr('Caída (Decay)', 'Decay'),
       score: decayScore,
       status: statusFrom(decayScore),
       hint:
         decayScore < 0.85
           ? actual.decay < target.decay
-            ? 'La caída inicial es demasiado corta: sube el Decay.'
-            : 'La caída dura demasiado: baja el Decay.'
+            ? tr('La caída inicial es demasiado corta: sube el Decay.', 'Initial decay is too short: raise Decay.')
+            : tr('La caída dura demasiado: baja el Decay.', 'Decay lasts too long: lower Decay.')
           : undefined,
     });
 
@@ -212,14 +221,14 @@ export function evaluatePatch(
     items.push({
       section: 'envelope',
       param: 'sustain',
-      label: 'Sostén (Sustain)',
+      label: tr('Sostén (Sustain)', 'Sustain'),
       score: sustainScore,
       status: statusFrom(sustainScore),
       hint:
         sustainScore < 0.85
           ? actual.sustain < target.sustain
-            ? 'El tono se apaga al mantener la tecla: sube el Sustain.'
-            : 'El objetivo es más percusivo: baja el Sustain.'
+            ? tr('El tono se apaga al mantener la tecla: sube el Sustain.', 'Sound drops while holding a key: raise Sustain.')
+            : tr('El objetivo es más percusivo: baja el Sustain.', 'Target is more percussive: lower Sustain.')
           : undefined,
     });
 
@@ -227,14 +236,14 @@ export function evaluatePatch(
     items.push({
       section: 'envelope',
       param: 'release',
-      label: 'Cola (Release)',
+      label: tr('Cola (Release)', 'Release'),
       score: releaseScore,
       status: statusFrom(releaseScore),
       hint:
         releaseScore < 0.85
           ? actual.release < target.release
-            ? 'Al soltar la tecla se corta en seco: sube el Release.'
-            : 'La cola dura demasiado tras soltar: baja el Release.'
+            ? tr('Al soltar la tecla se corta en seco: sube el Release.', 'Cuts off abruptly on key release: raise Release.')
+            : tr('La cola dura demasiado tras soltar: baja el Release.', 'Tail rings too long after release: lower Release.')
           : undefined,
     });
   }
@@ -244,14 +253,14 @@ export function evaluatePatch(
     items.push({
       section: 'modulation',
       param: 'lfoDepth',
-      label: 'Profundidad LFO',
+      label: tr('Profundidad LFO', 'LFO Depth'),
       score: depthScore,
       status: statusFrom(depthScore),
       hint:
         depthScore < 0.85
           ? actual.lfoDepth < target.lfoDepth
-            ? 'Falta movimiento periódico: sube la profundidad del LFO.'
-            : 'Demasiada modulación: reduce la profundidad del LFO.'
+            ? tr('Falta movimiento periódico: sube la profundidad del LFO.', 'Missing periodic movement: raise LFO Depth.')
+            : tr('Demasiada modulación: reduce la profundidad del LFO.', 'Too much modulation: lower LFO Depth.')
           : undefined,
     });
 
@@ -260,12 +269,15 @@ export function evaluatePatch(
       items.push({
         section: 'modulation',
         param: 'lfoTarget',
-        label: 'Destino LFO',
+        label: tr('Destino LFO', 'LFO Target'),
         score: targetScore,
         status: statusFrom(targetScore),
         hint:
           targetScore < 1
-            ? 'Fíjate qué oscila: el brillo (Filtro), la nota (Afinación) o el volumen (Trémolo).'
+            ? tr(
+                'Fíjate qué oscila: el brillo (Filtro), la nota (Afinación) o el volumen (Trémolo).',
+                'Notice what is oscillating: brightness (Filter), pitch (Vibrato), or volume (Tremolo).',
+              )
             : undefined,
       });
 
@@ -273,14 +285,14 @@ export function evaluatePatch(
       items.push({
         section: 'modulation',
         param: 'lfoRate',
-        label: 'Velocidad LFO',
+        label: tr('Velocidad LFO', 'LFO Rate'),
         score: rateScore,
         status: statusFrom(rateScore),
         hint:
           rateScore < 0.85
             ? actual.lfoRate < target.lfoRate
-              ? 'El vaivén es más lento que el objetivo: sube LFO Rate.'
-              : 'El vaivén es demasiado rápido: baja LFO Rate.'
+              ? tr('El vaivén es más lento que el objetivo: sube LFO Rate.', 'Modulation is slower than the target: raise LFO Rate.')
+              : tr('El vaivén es demasiado rápido: baja LFO Rate.', 'Modulation is too fast: lower LFO Rate.')
             : undefined,
       });
     }
@@ -291,11 +303,17 @@ export function evaluatePatch(
   const totalScore = Math.round(avg * 100);
   const weakest = [...items].sort((a, b) => a.score - b.score)[0];
 
-  let topAdvice = '¡Clavado! Has replicado el carácter del tono objetivo.';
+  let topAdvice = tr(
+    '¡Clavado! Has replicado el carácter del tono objetivo.',
+    'Nailed it! You matched the character of the target tone.',
+  );
   if (totalScore < passThreshold && weakest?.hint) {
     topAdvice = weakest.hint;
   } else if (totalScore < 95 && weakest?.hint) {
-    topAdvice = `Muy cerca (${totalScore}%). Ajuste fino: ${weakest.hint}`;
+    topAdvice = tr(
+      `Muy cerca (${totalScore}%). Ajuste fino: ${weakest.hint}`,
+      `Very close (${totalScore}%). Fine tune: ${weakest.hint}`,
+    );
   }
 
   return {

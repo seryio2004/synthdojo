@@ -4,6 +4,7 @@ import { synthEngine } from '../audio/synthEngine';
 import { Oscilloscope } from '../components/Oscilloscope';
 import { PianoKeyboard } from '../components/PianoKeyboard';
 import { SynthPanel } from '../components/SynthPanel';
+import { useI18n } from '../core/i18n';
 import { INIT_PATCH, PRESETS, type SynthPatch, type WaveType } from '../core/patch';
 
 const DEMO_CHORD = [
@@ -48,6 +49,7 @@ export function LabScreen({
   patch: SynthPatch;
   onPatchChange: (p: SynthPatch) => void;
 }) {
+  const { locale, t } = useI18n();
   const [octave, setOctave] = useState(3);
   const [activePresetId, setActivePresetId] = useState<string>('custom');
 
@@ -63,16 +65,23 @@ export function LabScreen({
     synthEngine.updateLivePatch(p);
   };
 
+  const activePreset = PRESETS.find((p) => p.id === activePresetId);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <header className="page-header" style={{ marginBottom: 2 }}>
         <div>
-          <span className="legend">Sintetizador sustractivo · Web Audio</span>
+          <span className="legend">
+            {t('Sintetizador sustractivo · Web Audio', 'Subtractive synthesizer · Web Audio')}
+          </span>
           <h1 className="title" style={{ marginTop: 4 }}>
-            Laboratorio de tonos
+            {t('Laboratorio de tonos', 'Tone Lab')}
           </h1>
           <p className="subtitle">
-            Diseña sonidos desde cero o disecciona un preset clásico viendo su onda y espectro.
+            {t(
+              'Diseña sonidos desde cero o disecciona un preset clásico viendo su onda y espectro.',
+              'Design sounds from scratch or dissect a classic preset while watching its waveform and spectrum.',
+            )}
           </p>
         </div>
 
@@ -82,7 +91,7 @@ export function LabScreen({
             className="btn btn-soft"
             onClick={() => synthEngine.playPhrase(DEMO_CHORD, patch)}
           >
-            <Volume2 size={16} /> Probar frase
+            <Volume2 size={16} /> {t('Probar frase', 'Play phrase')}
           </button>
           <button
             type="button"
@@ -94,7 +103,7 @@ export function LabScreen({
               synthEngine.updateLivePatch(p);
             }}
           >
-            <Dice5 size={16} /> Aleatorizar
+            <Dice5 size={16} /> {t('Aleatorizar', 'Randomize')}
           </button>
           <button
             type="button"
@@ -106,10 +115,9 @@ export function LabScreen({
         </div>
       </header>
 
-      {/* Fila superior: Presets + Osciloscopio */}
       <div className="grid-2">
         <div className="panel-tight" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <span className="legend">Presets de referencia</span>
+          <span className="legend">{t('Presets de referencia', 'Reference presets')}</span>
           <div className="chip-row">
             {PRESETS.map((pr) => (
               <button
@@ -122,9 +130,15 @@ export function LabScreen({
               </button>
             ))}
           </div>
-          <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>
-            {PRESETS.find((p) => p.id === activePresetId)?.description ??
-              'Patch personalizado. Arrastra los mandos o haz doble clic en cualquiera para resetearlo.'}
+          <p style={{ margin: 0, fontSize: 13.5, color: 'var(--muted)' }}>
+            {activePreset
+              ? locale === 'en'
+                ? activePreset.descriptionEn
+                : activePreset.description
+              : t(
+                  'Patch personalizado. Arrastra los mandos o haz doble clic en cualquiera para resetearlo.',
+                  'Custom patch. Drag any knob or double-click to reset it.',
+                )}
           </p>
         </div>
 
@@ -133,10 +147,8 @@ export function LabScreen({
         </div>
       </div>
 
-      {/* Rack del sintetizador */}
       <SynthPanel patch={patch} onChange={updatePatch} />
 
-      {/* Teclado */}
       <div className="panel-tight">
         <PianoKeyboard
           octave={octave}

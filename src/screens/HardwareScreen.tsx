@@ -17,13 +17,15 @@ import {
   type HardwareControl,
   type HardwareSynth,
 } from '../core/hardwareGuides';
+import { localizeHardwareSynth } from '../core/hardwareGuidesEn';
+import { useI18n } from '../core/i18n';
 import type { SynthPatch } from '../core/patch';
 
-const DIMENSIONS: Record<HardwareSynth['id'], string> = {
-  'volca-drum': '193 × 115 × 39 MM · ESCALA REAL',
-  'digitakt-v2': '215 × 176 × 63 MM · ESCALA REAL',
-  'td3-acid': '305 × 165 × 56 MM · ESCALA REAL',
-  'pocket-operator': '60 × 125 × 18 MM · SERIE COMPLETA PO',
+const DIMENSIONS: Record<HardwareSynth['id'], { es: string; en: string }> = {
+  'volca-drum': { es: '193 × 115 × 39 MM · ESCALA REAL', en: '193 × 115 × 39 MM · TRUE SCALE' },
+  'digitakt-v2': { es: '215 × 176 × 63 MM · ESCALA REAL', en: '215 × 176 × 63 MM · TRUE SCALE' },
+  'td3-acid': { es: '305 × 165 × 56 MM · ESCALA REAL', en: '305 × 165 × 56 MM · TRUE SCALE' },
+  'pocket-operator': { es: '60 × 125 × 18 MM · SERIE COMPLETA PO', en: '60 × 125 × 18 MM · FULL PO SERIES' },
 };
 
 export function HardwareScreen({
@@ -31,9 +33,21 @@ export function HardwareScreen({
 }: {
   onTryInLab: (patch: SynthPatch) => void;
 }) {
+  const { locale, t } = useI18n();
   const [synthId, setSynthId] = useState<HardwareSynth['id']>('volca-drum');
-  const baseSynth = HARDWARE_SYNTHS.find((s) => s.id === synthId) ?? HARDWARE_SYNTHS[0];
   const [variantId, setVariantId] = useState<string>('po-33');
+  const [selectedControlId, setSelectedControlId] = useState<string>(HARDWARE_SYNTHS[0].controls[0].id);
+  const [activeSection, setActiveSection] = useState<string>('__ALL__');
+  const [query, setQuery] = useState('');
+  const [benchRunning, setBenchRunning] = useState(true);
+  const [liveStep, setLiveStep] = useState(0);
+
+  const localizedSynths = useMemo(
+    () => HARDWARE_SYNTHS.map((s) => localizeHardwareSynth(s, locale)),
+    [locale],
+  );
+
+  const baseSynth = localizedSynths.find((s) => s.id === synthId) ?? localizedSynths[0];
 
   const activeVariant = baseSynth.variants
     ? baseSynth.variants.find((v) => v.id === variantId) ?? baseSynth.variants[0]
@@ -47,26 +61,18 @@ export function HardwareScreen({
       aka: activeVariant.tagline,
       imageUrl: activeVariant.imageUrl,
       controls: baseSynth.controls.map((c) => {
-        if (c.id === 'po-right-top') {
-          return { ...c, ...activeVariant.rightTopButton };
-        }
-        if (c.id === 'po-knobs') {
-          return { ...c, ...activeVariant.knobsInfo };
-        }
-        if (c.id === 'po-matrix') {
-          return { ...c, ...activeVariant.matrixInfo };
-        }
+        if (c.id === 'po-right-top') return { ...c, ...activeVariant.rightTopButton };
+        if (c.id === 'po-knobs') return { ...c, ...activeVariant.knobsInfo };
+        if (c.id === 'po-matrix') return { ...c, ...activeVariant.matrixInfo };
         return c;
       }),
       shortcuts: [activeVariant.extraShortcut, ...baseSynth.shortcuts],
     };
   }, [baseSynth, activeVariant]);
 
-  const [selectedControlId, setSelectedControlId] = useState<string>(synth.controls[0].id);
-  const [activeSection, setActiveSection] = useState<string>('Todas');
-  const [query, setQuery] = useState('');
-  const [benchRunning, setBenchRunning] = useState(true);
-  const [liveStep, setLiveStep] = useState(0);
+  useEffect(() => {
+    setActiveSection('__ALL__');
+  }, [locale, synthId]);
 
   useEffect(() => {
     if (!benchRunning) return;
@@ -79,7 +85,7 @@ export function HardwareScreen({
   const handleSelectSynth = (next: HardwareSynth) => {
     setSynthId(next.id);
     setSelectedControlId(next.controls[0].id);
-    setActiveSection('Todas');
+    setActiveSection('__ALL__');
     setQuery('');
   };
 
@@ -91,7 +97,7 @@ export function HardwareScreen({
   const filteredControls = useMemo(() => {
     const q = query.trim().toLowerCase();
     return synth.controls.filter((c) => {
-      if (activeSection !== 'Todas' && c.section !== activeSection) return false;
+      if (activeSection !== '__ALL__' && c.section !== activeSection) return false;
       if (!q) return true;
       return (
         c.label.toLowerCase().includes(q) ||
@@ -106,20 +112,23 @@ export function HardwareScreen({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
       <header className="page-header" style={{ marginBottom: 0 }}>
         <div>
-          <span className="legend">RÉPLICAS FÍSICAS A ESCALA · MANUAL INTERACTIVO</span>
+          <span className="legend">
+            {t('RÉPLICAS FÍSICAS A ESCALA · MANUAL INTERACTIVO', 'REAL HARDWARE PHOTOS · INTERACTIVE MANUAL')}
+          </span>
           <h1 className="title" style={{ marginTop: 4 }}>
-            Sintes reales · Botón a botón
+            {t('Sintes reales · Botón a botón', 'Real Synths · Button by Button')}
           </h1>
           <p className="subtitle">
-            Haz clic directamente sobre cualquier perilla, tecla o bloque de la réplica física para
-            ver para qué sirve y cómo usarlo en tu máquina real.
+            {t(
+              'Haz clic directamente sobre cualquier perilla, tecla o bloque de la máquina real para ver para qué sirve y cómo usarlo.',
+              'Click directly on any knob, key, or section of the real hardware to learn what it does and how to use it.',
+            )}
           </p>
         </div>
       </header>
 
-      {/* Selector de máquina */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14 }}>
-        {HARDWARE_SYNTHS.map((item) => {
+        {localizedSynths.map((item) => {
           const active = item.id === baseSynth.id;
           return (
             <button
@@ -142,23 +151,29 @@ export function HardwareScreen({
                   {item.brand}
                 </span>
                 <span className="mono" style={{ fontSize: 11, fontWeight: 700 }}>
-                  {item.variants ? `${item.variants.length} MODELOS` : `${item.controls.length} CTRL`}
+                  {item.variants
+                    ? `${item.variants.length} ${t('MODELOS', 'MODELS')}`
+                    : `${item.controls.length} CTRL`}
                 </span>
               </div>
               <div style={{ fontFamily: 'var(--font-display)', fontSize: 20, fontWeight: 700, textTransform: 'uppercase' }}>
                 {item.name}
               </div>
-              <div style={{ fontSize: 12.5, opacity: active ? 0.85 : 0.78 }}>{item.aka}</div>
+              <div style={{ fontSize: 13, opacity: active ? 0.88 : 0.8 }}>{item.aka}</div>
             </button>
           );
         })}
       </div>
 
-      {/* Selector de modelo para familias como Pocket Operator */}
       {baseSynth.variants && activeVariant && (
         <div className="panel-tight" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <span className="legend">Elige el modelo de Pocket Operator ({baseSynth.variants.length} reales)</span>
+            <span className="legend">
+              {t(
+                `Elige el modelo de Pocket Operator (${baseSynth.variants.length} reales)`,
+                `Select Pocket Operator model (${baseSynth.variants.length} real units)`,
+              )}
+            </span>
             <span className="mono" style={{ fontSize: 12, fontWeight: 700 }}>
               {activeVariant.code} {activeVariant.name.toUpperCase()} — {activeVariant.tagline}
             </span>
@@ -178,7 +193,6 @@ export function HardwareScreen({
         </div>
       )}
 
-      {/* RÉPLICA FÍSICA REAL + MANUAL TÉCNICO */}
       <div
         style={{
           display: 'grid',
@@ -189,7 +203,6 @@ export function HardwareScreen({
         className="hardware-split"
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {/* Barra superior de banco físico LIVE */}
           <div
             className="panel-tight"
             style={{
@@ -206,14 +219,14 @@ export function HardwareScreen({
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <span className="live-pill">
                 <span className="live-dot" />
-                SYNTH BENCH
+                LIVE BENCH
               </span>
               <span className="mono" style={{ fontSize: 11, color: '#D8FF3E', fontWeight: 700 }}>
-                {DIMENSIONS[synth.id]}
+                {locale === 'en' ? DIMENSIONS[synth.id].en : DIMENSIONS[synth.id].es}
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span className="mono" style={{ fontSize: 11, color: '#A9A49B' }}>
+              <span className="mono" style={{ fontSize: 11, color: '#C8C3B8' }}>
                 STEP {String(liveStep + 1).padStart(2, '0')}/16
               </span>
               <button
@@ -236,7 +249,6 @@ export function HardwareScreen({
             running={benchRunning}
           />
 
-          {/* Flujo de señal */}
           <div
             className="sunken"
             style={{
@@ -247,7 +259,7 @@ export function HardwareScreen({
               flexWrap: 'wrap',
             }}
           >
-            <span className="legend">Señal:</span>
+            <span className="legend">{t('Señal:', 'Signal:')}</span>
             {synth.signalFlow.map((step, i) => (
               <div key={step} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span className="mono" style={{ fontSize: 11.5, fontWeight: 600 }}>
@@ -259,7 +271,6 @@ export function HardwareScreen({
           </div>
         </div>
 
-        {/* Manual técnico físico al lado */}
         <aside className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 14, justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -271,7 +282,7 @@ export function HardwareScreen({
               </span>
             </div>
 
-            <h2 className="h2" style={{ fontSize: 23 }}>
+            <h2 className="h2" style={{ fontSize: 22 }}>
               {selectedControl.label}
             </h2>
 
@@ -279,7 +290,7 @@ export function HardwareScreen({
 
             <div style={{ borderTop: '2px solid var(--line)', paddingTop: 12 }}>
               <div className="legend" style={{ marginBottom: 4 }}>
-                01 · Para qué sirve
+                {t('01 · Para qué sirve', '01 · What it does')}
               </div>
               <p style={{ margin: 0, fontSize: 14, color: 'var(--muted)' }}>
                 {selectedControl.whatItDoes}
@@ -288,7 +299,7 @@ export function HardwareScreen({
 
             <div style={{ borderTop: '1px dashed var(--line)', paddingTop: 12 }}>
               <div className="legend" style={{ marginBottom: 4 }}>
-                02 · Cómo usarlo
+                {t('02 · Cómo usarlo', '02 · How to use it')}
               </div>
               <p style={{ margin: 0, fontSize: 14, color: 'var(--muted)' }}>
                 {selectedControl.howToUse}
@@ -302,7 +313,7 @@ export function HardwareScreen({
                   border: '2px solid #111111',
                   background: 'var(--acid)',
                   color: '#111111',
-                  fontSize: 13,
+                  fontSize: 13.5,
                   fontWeight: 600,
                   display: 'flex',
                   gap: 8,
@@ -325,7 +336,7 @@ export function HardwareScreen({
                   setSelectedControlId(synth.controls[prev].id);
                 }}
               >
-                <ChevronLeft size={15} /> Anterior
+                <ChevronLeft size={15} /> {t('Anterior', 'Prev')}
               </button>
               <button
                 type="button"
@@ -335,7 +346,7 @@ export function HardwareScreen({
                   setSelectedControlId(synth.controls[next].id);
                 }}
               >
-                Siguiente <ChevronRight size={15} />
+                {t('Siguiente', 'Next')} <ChevronRight size={15} />
               </button>
             </div>
 
@@ -345,19 +356,20 @@ export function HardwareScreen({
                 className="btn btn-sm btn-primary"
                 onClick={() => onTryInLab(synth.labPatch!)}
               >
-                <Sliders size={14} /> Probar en Lab
+                <Sliders size={14} /> {t('Probar en Lab', 'Try in Lab')}
               </button>
             )}
           </div>
         </aside>
       </div>
 
-      {/* Índice completo de botones */}
       <section className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Cpu size={16} />
-            <span className="legend">Índice completo de botones ({filteredControls.length})</span>
+            <span className="legend">
+              {t(`Índice completo de botones (${filteredControls.length})`, `Full button index (${filteredControls.length})`)}
+            </span>
           </div>
           <div
             className="sunken"
@@ -374,20 +386,27 @@ export function HardwareScreen({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar botón, cutoff, LFO, grid, slide..."
+              placeholder={t('Buscar botón, cutoff, LFO, grid, slide...', 'Search button, cutoff, LFO, grid, slide...')}
               style={{
                 border: 'none',
                 background: 'transparent',
                 outline: 'none',
                 width: '100%',
-                fontSize: 13,
+                fontSize: 13.5,
               }}
             />
           </div>
         </div>
 
         <div className="chip-row">
-          {['Todas', ...synth.sections].map((sec) => (
+          <button
+            type="button"
+            className={`chip ${activeSection === '__ALL__' ? 'active' : ''}`}
+            onClick={() => setActiveSection('__ALL__')}
+          >
+            {t('Todas', 'All')}
+          </button>
+          {synth.sections.map((sec) => (
             <button
               key={sec}
               type="button"
@@ -423,23 +442,24 @@ export function HardwareScreen({
                   <span className="mono" style={{ fontSize: 13, fontWeight: 700 }}>
                     {ctrl.label}
                   </span>
-                  <span className="mono" style={{ fontSize: 10.5, opacity: 0.75 }}>
+                  <span className="mono" style={{ fontSize: 10.5, opacity: 0.78 }}>
                     {ctrl.section}
                   </span>
                 </div>
-                <span style={{ fontSize: 13, opacity: active ? 0.9 : 0.78 }}>{ctrl.summary}</span>
+                <span style={{ fontSize: 13.5, opacity: active ? 0.92 : 0.82 }}>{ctrl.summary}</span>
               </button>
             );
           })}
         </div>
       </section>
 
-      {/* Atajos esenciales + Recetas */}
       <div className="grid-2">
         <section className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Zap size={16} />
-            <span className="legend">Atajos esenciales · {synth.name}</span>
+            <span className="legend">
+              {t(`Atajos esenciales · ${synth.name}`, `Essential shortcuts · ${synth.name}`)}
+            </span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {synth.shortcuts.map((s) => (
@@ -461,7 +481,7 @@ export function HardwareScreen({
                 >
                   {s.combo}
                 </span>
-                <span style={{ fontSize: 13, color: 'var(--muted)' }}>{s.action}</span>
+                <span style={{ fontSize: 13.5, color: 'var(--muted)' }}>{s.action}</span>
               </div>
             ))}
           </div>
@@ -470,7 +490,7 @@ export function HardwareScreen({
         <section className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Sparkles size={16} />
-            <span className="legend">Recetas paso a paso</span>
+            <span className="legend">{t('Recetas paso a paso', 'Step-by-step recipes')}</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {synth.recipes.map((r) => (
@@ -478,7 +498,7 @@ export function HardwareScreen({
                 <h3 className="h3" style={{ fontSize: 15 }}>
                   {r.title}
                 </h3>
-                <p style={{ margin: '4px 0 8px', fontSize: 12.5, color: 'var(--muted)' }}>{r.goal}</p>
+                <p style={{ margin: '4px 0 8px', fontSize: 13, color: 'var(--muted)' }}>{r.goal}</p>
                 <ol
                   style={{
                     margin: 0,
@@ -486,7 +506,7 @@ export function HardwareScreen({
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 4,
-                    fontSize: 13,
+                    fontSize: 13.5,
                   }}
                 >
                   {r.steps.map((st, idx) => (

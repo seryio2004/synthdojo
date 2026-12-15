@@ -1,3 +1,5 @@
+import type { Locale } from './i18n';
+
 export type WaveType = 'sine' | 'triangle' | 'sawtooth' | 'square';
 export type FilterKind = 'lowpass' | 'highpass' | 'bandpass';
 export type LfoTarget = 'cutoff' | 'pitch' | 'amp';
@@ -53,6 +55,7 @@ export type Preset = {
   name: string;
   category: 'Bajo' | 'Lead' | 'Pad' | 'Pluck' | 'Clásico';
   description: string;
+  descriptionEn: string;
   patch: SynthPatch;
 };
 
@@ -62,6 +65,7 @@ export const PRESETS: Preset[] = [
     name: 'Init Saw',
     category: 'Clásico',
     description: 'Diente de sierra limpio, punto de partida para diseñar cualquier tono.',
+    descriptionEn: 'Clean sawtooth wave — a blank starting point to design any tone.',
     patch: { ...INIT_PATCH },
   },
   {
@@ -69,6 +73,7 @@ export const PRESETS: Preset[] = [
     name: 'Sub Dub Bass',
     category: 'Bajo',
     description: 'Grave redondo y profundo con filtro muy cerrado y sub-oscilador.',
+    descriptionEn: 'Deep, round low end with a tightly closed filter and sub-oscillator.',
     patch: {
       ...INIT_PATCH,
       osc1Wave: 'triangle',
@@ -88,6 +93,7 @@ export const PRESETS: Preset[] = [
     name: 'Acid 303 Squelch',
     category: 'Bajo',
     description: 'Onda sierra con resonancia alta y envolvente mordiendo el filtro.',
+    descriptionEn: 'Sawtooth wave with high resonance and filter envelope bite.',
     patch: {
       ...INIT_PATCH,
       osc1Wave: 'sawtooth',
@@ -107,6 +113,7 @@ export const PRESETS: Preset[] = [
     name: 'Juno Warm Pad',
     category: 'Pad',
     description: 'Dos osciladores desafinados, ataque lento y LFO suave sobre el filtro.',
+    descriptionEn: 'Two detuned oscillators, slow attack, and gentle LFO on the filter.',
     patch: {
       ...INIT_PATCH,
       osc1Wave: 'sawtooth',
@@ -130,6 +137,7 @@ export const PRESETS: Preset[] = [
     name: 'Analog Pluck',
     category: 'Pluck',
     description: 'Ataque instantáneo, sustain cero y caída rápida con eco sutil.',
+    descriptionEn: 'Instant attack, zero sustain, and fast decay with subtle delay.',
     patch: {
       ...INIT_PATCH,
       osc1Wave: 'square',
@@ -151,6 +159,7 @@ export const PRESETS: Preset[] = [
     name: '80s Detuned Lead',
     category: 'Lead',
     description: 'Dos sierras ligeramente desafinadas con vibrato y algo de saturación.',
+    descriptionEn: 'Two slightly detuned saw waves with vibrato and mild drive.',
     patch: {
       ...INIT_PATCH,
       osc1Wave: 'sawtooth',
@@ -179,10 +188,23 @@ export const WAVE_LABELS: Record<WaveType, string> = {
   square: 'Cuadrada',
 };
 
+export const WAVE_LABELS_EN: Record<WaveType, string> = {
+  sine: 'Sine',
+  triangle: 'Triangle',
+  sawtooth: 'Saw',
+  square: 'Square',
+};
+
 export const FILTER_LABELS: Record<FilterKind, string> = {
   lowpass: 'Paso Bajo (LP)',
   highpass: 'Paso Alto (HP)',
   bandpass: 'Paso Banda (BP)',
+};
+
+export const FILTER_LABELS_EN: Record<FilterKind, string> = {
+  lowpass: 'Lowpass (LP)',
+  highpass: 'Highpass (HP)',
+  bandpass: 'Bandpass (BP)',
 };
 
 export const LFO_TARGET_LABELS: Record<LfoTarget, string> = {
@@ -190,3 +212,21 @@ export const LFO_TARGET_LABELS: Record<LfoTarget, string> = {
   pitch: 'Afinación',
   amp: 'Volumen',
 };
+
+export const LFO_TARGET_LABELS_EN: Record<LfoTarget, string> = {
+  cutoff: 'Filter',
+  pitch: 'Pitch',
+  amp: 'Amp',
+};
+
+export function waveLabel(wave: WaveType, locale: Locale): string {
+  return locale === 'en' ? WAVE_LABELS_EN[wave] : WAVE_LABELS[wave];
+}
+
+export function filterLabel(kind: FilterKind, locale: Locale): string {
+  return locale === 'en' ? FILTER_LABELS_EN[kind] : FILTER_LABELS[kind];
+}
+
+export function lfoTargetLabel(target: LfoTarget, locale: Locale): string {
+  return locale === 'en' ? LFO_TARGET_LABELS_EN[target] : LFO_TARGET_LABELS[target];
+}

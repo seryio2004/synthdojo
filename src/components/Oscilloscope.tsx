@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useI18n } from '../core/i18n';
 
 type Mode = 'wave' | 'spectrum';
 
@@ -11,6 +12,7 @@ export function Oscilloscope({
   height?: number;
   label?: string;
 }) {
+  const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [mode, setMode] = useState<Mode>('wave');
 
@@ -124,14 +126,14 @@ export function Oscilloscope({
             className={`chip ${mode === 'wave' ? 'active' : ''}`}
             onClick={() => setMode('wave')}
           >
-            Onda
+            {t('Onda', 'Wave')}
           </button>
           <button
             type="button"
             className={`chip ${mode === 'spectrum' ? 'active' : ''}`}
             onClick={() => setMode('spectrum')}
           >
-            Espectro
+            {t('Espectro', 'Spectrum')}
           </button>
         </div>
       </div>

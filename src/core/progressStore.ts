@@ -1,4 +1,5 @@
 import type { ThemeName } from '../theme/palette';
+import type { Locale } from './i18n';
 
 export type ExerciseRecord = {
   bestScore: number;
@@ -9,6 +10,7 @@ export type ExerciseRecord = {
 
 export type DojoState = {
   theme: ThemeName;
+  locale: Locale;
   streakDays: number;
   lastActiveDay: string;
   xp: number;
@@ -24,6 +26,7 @@ function todayKey(): string {
 
 const DEFAULT_STATE: DojoState = {
   theme: 'light',
+  locale: 'es',
   streakDays: 1,
   lastActiveDay: todayKey(),
   xp: 0,

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Scan } from 'lucide-react';
+import { useI18n } from '../../core/i18n';
 import type { HardwareSynth } from '../../core/hardwareGuides';
 import './RealMachineBench.css';
 
@@ -28,6 +29,7 @@ function ledPosition(id: HardwareSynth['id'], step: number) {
 }
 
 export function RealMachineBench({ synth, selectedId, onSelect, liveStep, running }: Props) {
+  const { t } = useI18n();
   const [guides, setGuides] = useState(true);
   const led = ledPosition(synth.id, liveStep);
 
@@ -39,7 +41,7 @@ export function RealMachineBench({ synth, selectedId, onSelect, liveStep, runnin
         <span className="machine-angle">TOP-DOWN BENCH</span>
         <button type="button" className="machine-toggle" aria-pressed={guides}
           onClick={() => setGuides(value => !value)}>
-          <Scan size={13} /> Retículas
+          <Scan size={13} /> {t('Retículas', 'Guides')}
         </button>
         {synth.controls.map(({ id, pos: { x, y, w, h }, label }) => (
           <button key={id} type="button" className="machine-control"
