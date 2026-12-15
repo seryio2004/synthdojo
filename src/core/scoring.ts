@@ -1,7 +1,7 @@
 import type { Locale } from './i18n';
 import type { SynthPatch } from './patch';
 
-export type PatchSection = 'osc' | 'filter' | 'envelope' | 'modulation';
+export type PatchSection = 'osc' | 'filter' | 'envelope' | 'modulation' | 'fx';
 
 export type ParamFeedback = {
   section: PatchSection;
@@ -294,6 +294,20 @@ export function evaluatePatch(
               ? tr('El vaivén es más lento que el objetivo: sube LFO Rate.', 'Modulation is slower than the target: raise LFO Rate.')
               : tr('El vaivén es demasiado rápido: baja LFO Rate.', 'Modulation is too fast: lower LFO Rate.')
             : undefined,
+      });
+    }
+  }
+
+  if (sections.includes('fx')) {
+    for (const param of ['drive', 'delayMix'] as const) {
+      const score = linearMatch(actual[param], target[param], param === 'drive' ? 0.5 : 0.4);
+      items.push({
+        section: 'fx', param,
+        label: param === 'drive' ? tr('Saturación', 'Drive') : tr('Mezcla delay', 'Delay mix'),
+        score, status: statusFrom(score),
+        hint: param === 'drive'
+          ? tr('Compara la saturación y ajusta Drive.', 'Compare the saturation and adjust Drive.')
+          : tr('Escucha el eco y ajusta la mezcla de Delay.', 'Listen for the echo and adjust Delay mix.'),
       });
     }
   }
