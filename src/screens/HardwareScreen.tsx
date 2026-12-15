@@ -18,6 +18,7 @@ import {
   type HardwareControl,
   type HardwareSynth,
 } from '../core/hardwareGuides';
+import { HARDWARE_RECIPES } from '../core/hardwareRecipes';
 import { localizeHardwareSynth } from '../core/hardwareGuidesEn';
 import { useI18n } from '../core/i18n';
 import type { SynthPatch } from '../core/patch';
@@ -42,6 +43,8 @@ export function HardwareScreen({
   const [query, setQuery] = useState('');
   const [benchRunning, setBenchRunning] = useState(true);
   const [liveStep, setLiveStep] = useState(0);
+  const [guide, setGuide] = useState<{ recipe: number; step: number } | null>(null);
+  useEffect(() => { setGuide(null); }, [synthId, variantId]);
   const [quiz, setQuiz] = useState<{ ids: string[]; index: number; score: number; answer: string | null } | null>(null);
   useEffect(() => { setQuiz(null); }, [synthId, variantId, locale]);
   const [demoPlaying, setDemoPlaying] = useState(false);
@@ -119,6 +122,9 @@ export function HardwareScreen({
     });
   }, [synth, activeSection, query]);
 
+  const recipes = HARDWARE_RECIPES[synthId];
+  const recipe = guide ? recipes[guide.recipe] : undefined;
+  const guidedStep = guide ? recipe?.steps[guide.step] : undefined;
   const quizTarget = quiz ? synth.controls.find(c => c.id === quiz.ids[quiz.index]) : undefined;
   const answerQuiz = (id: string) => {
     if (!quiz || !quizTarget || quiz.answer) return;
@@ -210,10 +216,35 @@ export function HardwareScreen({
         </div>
       )}
 
+      <section className="panel-tight" aria-label="Recetas guiadas">
+        <span className="legend">Recetas guiadas · {synth.name}</span>
+        <div className="chip-row">{recipes.map((item, index) => <button key={item.title} type="button"
+          className={`chip ${guide?.recipe === index ? 'active' : ''}`}
+          onClick={() => { setQuiz(null); setGuide({ recipe: index, step: 0 }); setSelectedControlId(item.steps[0].controlId); }}>
+          {item.title}
+        </button>)}</div>
+        {guide && recipe && guidedStep && <div aria-live="polite">
+          <p className="legend">{recipe.title} · Paso {guide.step + 1} / {recipe.steps.length}</p>
+          <p>{guidedStep.instruction}</p>
+          <p>Control resaltado: <strong>{synth.controls.find(c => c.id === guidedStep.controlId)?.label}</strong></p>
+          <div className="chip-row">
+            <button type="button" className="btn" disabled={guide.step === 0} onClick={() => {
+              const step = guide.step - 1; setGuide({ ...guide, step }); setSelectedControlId(recipe.steps[step].controlId);
+            }}>Anterior paso</button>
+            <button type="button" className="btn btn-primary" onClick={() => {
+              if (guide.step === recipe.steps.length - 1) { setGuide(null); return; }
+              const step = guide.step + 1; setGuide({ ...guide, step }); setSelectedControlId(recipe.steps[step].controlId);
+            }}>{guide.step === recipe.steps.length - 1 ? 'Terminar receta' : 'Siguiente paso'}</button>
+            <button type="button" className="btn" onClick={() => setGuide(null)}>Cerrar guía</button>
+          </div>
+        </div>}
+      </section>
+
       <section className="panel-tight" aria-label="Quiz de la máquina">
         <div className="chip-row">
           <button type="button" className="btn btn-primary" onClick={() => {
             stopHardwareDemo();
+            setGuide(null);
             setQuiz({ ids: [...synth.controls].sort(() => Math.random() - 0.5).slice(0, 5).map(c => c.id), index: 0, score: 0, answer: null });
           }}>{quiz ? 'Reiniciar Quiz' : 'Modo Quiz'}</button>
           {quiz && <button type="button" className="btn" onClick={() => setQuiz(null)}>Salir del Quiz</button>}
@@ -281,7 +312,7 @@ export function HardwareScreen({
 
           <RealMachineBench
             synth={synth}
-            selectedId={quiz ? '' : selectedControl.id}
+            selectedId={quiz ? '' : guidedStep?.controlId ?? selectedControl.id}
             feedback={quiz?.answer && quizTarget ? { correctId: quizTarget.id, answerId: quiz.answer } : undefined}
             onSelect={quiz ? answerQuiz : setSelectedControlId}
             liveStep={liveStep}
