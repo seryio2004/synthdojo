@@ -11,6 +11,8 @@ import {
   Volume2,
 } from 'lucide-react';
 import { synthEngine } from '../audio/synthEngine';
+import { useWebMidi } from '../audio/useWebMidi';
+import { MidiControls } from '../components/MidiControls';
 import { Oscilloscope } from '../components/Oscilloscope';
 import { PianoKeyboard } from '../components/PianoKeyboard';
 import { EarTraining } from '../components/replicas/EarTraining';
@@ -229,6 +231,7 @@ function ActiveReplicaExercise({
   const { locale, t } = useI18n();
   const [userPatch, setUserPatch] = useState<SynthPatch>(() => ({ ...exercise.startPatch }));
   const [octave, setOctave] = useState(3);
+  const midi = useWebMidi(userPatch, exercise.id);
   const [playing, setPlaying] = useState<'none' | 'target' | 'user'>('none');
   const [evaluation, setEvaluation] = useState<PatchEvaluation | null>(null);
   const [revealedClues, setRevealedClues] = useState(0);
@@ -465,6 +468,7 @@ function ActiveReplicaExercise({
       />
 
       <div className="panel-tight">
+        <MidiControls {...midi} />
         <PianoKeyboard
           octave={octave}
           onOctaveChange={setOctave}

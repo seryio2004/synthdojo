@@ -23,6 +23,8 @@ function makeDriveCurve(amount: number): Float32Array<ArrayBuffer> {
   return curve;
 }
 
+type NoteSource = 'keyboard' | 'sequencer' | 'midi';
+
 type ActiveVoice = {
   osc1: OscillatorNode;
   osc2: OscillatorNode;
@@ -34,7 +36,8 @@ type ActiveVoice = {
   lfo: OscillatorNode;
   lfoGain: GainNode;
   midi: number;
-  releaseTimer?: number;
+  source: NoteSource;
+  patch: SynthPatch;
 };
 
 /**
@@ -50,7 +53,7 @@ class SynthEngine {
   private delayFeedback: GainNode | null = null;
   private delayWet: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
-  private voices = new Map<number, ActiveVoice>();
+  private voices = new Map<string, ActiveVoice>();
   private phraseTimers: number[] = [];
 
   private ensureContext(): AudioContext {
@@ -95,6 +98,10 @@ class SynthEngine {
     return this.ctx;
   }
 
+  public startAudio() {
+    this.ensureContext();
+  }
+
   public getAnalyser(): AnalyserNode | null {
     return this.analyser;
   }
@@ -106,10 +113,10 @@ class SynthEngine {
     this.delayWet.gain.setTargetAtTime(patch.delayMix, now, 0.02);
   }
 
-  public noteOn(midi: number, patch: SynthPatch) {
+  public noteOn(midi: number, patch: SynthPatch, source: NoteSource = 'keyboard') {
     const ctx = this.ensureContext();
     this.applyGlobalFx(patch);
-    this.noteOff(midi, 0.02);
+    this.noteOff(midi, 0.02, source);
 
     const now = ctx.currentTime;
     const baseMidi = midi + patch.osc1Octave * 12;
@@ -172,22 +179,7 @@ class SynthEngine {
     lfo.frequency.setValueAtTime(patch.lfoRate, now);
     const lfoGain = ctx.createGain();
 
-    if (patch.lfoDepth > 0.001) {
-      if (patch.lfoTarget === 'cutoff') {
-        lfoGain.gain.setValueAtTime(patch.lfoDepth * Math.max(250, baseCutoff * 0.9), now);
-        lfo.connect(lfoGain);
-        lfoGain.connect(filter.frequency);
-      } else if (patch.lfoTarget === 'pitch') {
-        lfoGain.gain.setValueAtTime(patch.lfoDepth * 90, now); // hasta ±90 cents
-        lfo.connect(lfoGain);
-        lfoGain.connect(osc1.detune);
-        lfoGain.connect(osc2.detune);
-      } else if (patch.lfoTarget === 'amp') {
-        lfoGain.gain.setValueAtTime(patch.lfoDepth * 0.4, now);
-        lfo.connect(lfoGain);
-        lfoGain.connect(ampGain.gain);
-      }
-    }
+    lfo.connect(lfoGain);
 
     osc1.connect(osc1Gain);
     osc2.connect(osc2Gain);
@@ -205,7 +197,7 @@ class SynthEngine {
     subOsc.start(now);
     lfo.start(now);
 
-    this.voices.set(midi, {
+    const voice: ActiveVoice = {
       osc1,
       osc2,
       subOsc,
@@ -216,13 +208,41 @@ class SynthEngine {
       lfo,
       lfoGain,
       midi,
-    });
+      source,
+      patch,
+    };
+    this.connectLfo(voice, patch);
+    this.updateLfoDepth(voice, patch, now);
+    this.voices.set(`${source}:${midi}`, voice);
   }
 
-  public noteOff(midi: number, releaseOverride?: number) {
-    const voice = this.voices.get(midi);
+  private connectLfo(voice: ActiveVoice, patch: SynthPatch) {
+    voice.lfoGain.disconnect();
+    switch (patch.lfoTarget) {
+      case 'cutoff':
+        voice.lfoGain.connect(voice.filter.frequency);
+        break;
+      case 'pitch':
+        voice.lfoGain.connect(voice.osc1.detune);
+        voice.lfoGain.connect(voice.osc2.detune);
+        break;
+      case 'amp':
+        voice.lfoGain.connect(voice.ampGain.gain);
+        break;
+    }
+  }
+
+  private updateLfoDepth(voice: ActiveVoice, patch: SynthPatch, now: number) {
+    const scale = patch.lfoTarget === 'cutoff' ? Math.max(250, patch.filterCutoff * 0.9)
+      : patch.lfoTarget === 'pitch' ? 90 : 0.4;
+    voice.lfoGain.gain.setValueAtTime(patch.lfoDepth * scale, now);
+  }
+
+  public noteOff(midi: number, releaseOverride?: number, source: NoteSource = 'keyboard') {
+    const key = `${source}:${midi}`;
+    const voice = this.voices.get(key);
     if (!voice || !this.ctx) return;
-    this.voices.delete(midi);
+    this.voices.delete(key);
 
     const now = this.ctx.currentTime;
     const rel = Math.max(0.015, releaseOverride ?? 0.25);
@@ -253,20 +273,28 @@ class SynthEngine {
       v.subGain.gain.setTargetAtTime(patch.subLevel * 0.55, now, 0.02);
       v.osc2.detune.setTargetAtTime(patch.osc2Detune, now, 0.02);
       v.filter.type = patch.filterType;
-      v.filter.frequency.setTargetAtTime(Math.max(40, patch.filterCutoff), now, 0.02);
+      if (v.patch.filterCutoff !== patch.filterCutoff) {
+        v.filter.frequency.cancelScheduledValues(now);
+        v.filter.frequency.setTargetAtTime(patch.filterCutoff, now, 0.02);
+      }
       v.filter.Q.setTargetAtTime(patch.filterResonance, now, 0.02);
       v.lfo.frequency.setTargetAtTime(patch.lfoRate, now, 0.02);
+      if (v.patch.lfoTarget !== patch.lfoTarget) this.connectLfo(v, patch);
+      this.updateLfoDepth(v, patch, now);
+      v.patch = patch;
     });
   }
 
   public stopPhrase() {
     this.phraseTimers.forEach((id) => window.clearTimeout(id));
     this.phraseTimers = [];
-    this.allNotesOff();
+    this.allNotesOff('keyboard');
   }
 
-  public allNotesOff() {
-    Array.from(this.voices.keys()).forEach((midi) => this.noteOff(midi, 0.04));
+  public allNotesOff(source?: NoteSource) {
+    this.voices.forEach((voice) => {
+      if (!source || voice.source === source) this.noteOff(voice.midi, 0.04, voice.source);
+    });
   }
 
   public playPhrase(notes: PhraseNote[], patch: SynthPatch, onComplete?: () => void) {

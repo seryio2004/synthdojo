@@ -1,8 +1,12 @@
 import { useState } from 'react';
 import { Dice5, RotateCcw, Volume2 } from 'lucide-react';
 import { synthEngine } from '../audio/synthEngine';
+import { useWebMidi } from '../audio/useWebMidi';
+import { MidiControls } from '../components/MidiControls';
 import { Oscilloscope } from '../components/Oscilloscope';
+import { PatchLibrary } from '../components/PatchLibrary';
 import { PianoKeyboard } from '../components/PianoKeyboard';
+import { StepSequencer } from '../components/StepSequencer';
 import { SynthPanel } from '../components/SynthPanel';
 import { useI18n } from '../core/i18n';
 import { INIT_PATCH, PRESETS, type SynthPatch, type WaveType } from '../core/patch';
@@ -51,6 +55,7 @@ export function LabScreen({
 }) {
   const { locale, t } = useI18n();
   const [octave, setOctave] = useState(3);
+  const midi = useWebMidi(patch);
   const [activePresetId, setActivePresetId] = useState<string>('custom');
 
   const updatePatch = (next: SynthPatch) => {
@@ -147,9 +152,14 @@ export function LabScreen({
         </div>
       </div>
 
+      <PatchLibrary patch={patch} activeId={activePresetId} onLoad={loadPreset} />
+
       <SynthPanel patch={patch} onChange={updatePatch} />
 
+      <StepSequencer patch={patch} />
+
       <div className="panel-tight">
+        <MidiControls {...midi} />
         <PianoKeyboard
           octave={octave}
           onOctaveChange={setOctave}
