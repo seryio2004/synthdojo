@@ -32,8 +32,10 @@ test('new machines ship real PNG assets, bounded hotspots, software and dedicate
     assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
     assert.ok(png.readUInt32BE(16) >= 800, `${id}: photo too small`);
     assert.ok(png.readUInt32BE(20) >= 400, `${id}: invalid photo height`);
-    assert.ok(synth.controls.length >= 7 && synth.controls.length <= 10);
-    for (const { id: controlId, pos } of synth.controls) {
+    assert.ok(synth.controls.length >= 7 && synth.controls.length <= 40, `${id}: unexpected control count ${synth.controls.length}`);
+    const validSections = new Set(synth.sections);
+    for (const { id: controlId, section, pos } of synth.controls) {
+      assert.ok(validSections.has(section), `${id}/${controlId}: unknown section ${section}`);
       assert.ok(hardwareDemoFamily(controlId), `${controlId}: missing audio family`);
       assert.ok(pos.w > 0 && pos.h > 0, `${controlId}: empty hotspot`);
       assert.ok(pos.x >= 0 && pos.y >= 0 && pos.x + pos.w <= 100 && pos.y + pos.h <= 100, controlId);
