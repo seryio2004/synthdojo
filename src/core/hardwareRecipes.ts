@@ -6,6 +6,76 @@ export type GuidedRecipe = {
 };
 
 export const HARDWARE_RECIPES: Record<HardwareSynth['id'], GuidedRecipe[]> = {
+  'mvave-fm1': [
+    { title: 'Campana FM metálica', steps: [
+      { controlId: 'fm1-presets', instruction: 'Con SEQ apagado, carga una campana como punto de partida.' },
+      { controlId: 'fm1-algorithm', instruction: 'Observa el diagrama y prueba cómo cambian las conexiones de los operadores.' },
+      { controlId: 'fm1-edit', instruction: 'Entra en EDIT y toca la tecla de un operador modulador según el diagrama.' },
+      { controlId: 'fm1-select', instruction: 'Selecciona la primera página del operador para acceder a afinación y nivel.' },
+      { controlId: 'fm1-knob2', instruction: 'Ajusta FreqCoarse y escucha cómo cambia la relación de frecuencias.' },
+      { controlId: 'fm1-knob4', instruction: 'Sube Out Level del modulador poco a poco para aumentar el brillo metálico.' },
+      { controlId: 'fm1-env', instruction: 'Activa ENV: ataque corto, sustain bajo y release medio en KNOB 1–4.' },
+    ] },
+    { title: 'Secuencia de piano eléctrico', steps: [
+      { controlId: 'fm1-seq', instruction: 'Desactiva ARP y activa SEQ; pulsa REC para empezar a introducir notas.' },
+      { controlId: 'fm1-select', instruction: 'En la página 2 elige un piano eléctrico con Voice (KNOB 1); PRESETS no selecciona el sonido en SEQ.' },
+      { controlId: 'fm1-seq', instruction: 'Toca una línea breve en el teclado y pulsa REC de nuevo para terminar.' },
+      { controlId: 'fm1-play', instruction: 'Pulsa PLAY / STOP para escuchar el patrón.' },
+      { controlId: 'fm1-select', instruction: 'En la página 2 ajusta tempo y gate; en la página 3 añade un poco de swing.' },
+    ] },
+  ],
+  'arturia-microfreak': [
+    { title: 'Wavetable que respira', steps: [
+      { controlId: 'mf-type', instruction: 'Selecciona el modelo Wavetable en el oscilador digital.' },
+      { controlId: 'mf-wave', instruction: 'Elige una tabla y mantén una nota en el teclado capacitivo.' },
+      { controlId: 'mf-timbre', instruction: 'Recorre las posiciones de la tabla y deja un punto intermedio.' },
+      { controlId: 'mf-matrix', instruction: 'Selecciona LFO → Timbre, pulsa MATRIX y añade poca modulación.' },
+      { controlId: 'mf-lfo-rate', instruction: 'Elige una velocidad lenta para una transformación gradual.' },
+      { controlId: 'mf-cutoff', instruction: 'Cierra ligeramente el filtro en LP para suavizar los armónicos altos.' },
+    ] },
+    { title: 'Arpegio con barrido analógico', steps: [
+      { controlId: 'mf-type', instruction: 'Elige Basic Waves para una fuente rica en armónicos.' },
+      { controlId: 'mf-arp-seq', instruction: 'Con Shift + Arp / Seq elige Arp; actívalo y mantén un acorde.' },
+      { controlId: 'mf-resonance', instruction: 'Añade resonancia moderada para realzar el barrido.' },
+      { controlId: 'mf-cutoff', instruction: 'Mueve CUTOFF lentamente en modo LP mientras suenan las notas.' },
+      { controlId: 'mf-attack', instruction: 'Activa Amp Mod y deja ATTACK corto para articular cada nota.' },
+    ] },
+  ],
+  'korg-minilogue-xd': [
+    { title: 'Pad polifónico cálido', steps: [
+      { controlId: 'mxd-voice', instruction: 'Selecciona POLY para disponer de cuatro voces.' },
+      { controlId: 'mxd-shape', instruction: 'Elige sierra en VCO 1, ajusta SHAPE y mezcla VCO 2 ligeramente desafinado.' },
+      { controlId: 'mxd-attack', instruction: 'Sube ATTACK de AMP EG para que los acordes entren gradualmente.' },
+      { controlId: 'mxd-release', instruction: 'Aumenta RELEASE para unir los acordes al soltar las teclas.' },
+      { controlId: 'mxd-cutoff', instruction: 'Cierra parcialmente el filtro para un pad oscuro.' },
+      { controlId: 'mxd-fx-depth', instruction: 'Selecciona REV, activa el efecto y añade DEPTH con moderación.' },
+    ] },
+    { title: 'Brass analógico y digital', steps: [
+      { controlId: 'mxd-voice', instruction: 'Elige POLY y toca acordes cortos de tres o cuatro notas.' },
+      { controlId: 'mxd-multi', instruction: 'Selecciona VPM en el Multi-Engine, elige TYPE y mezcla poco nivel MULTI.' },
+      { controlId: 'mxd-attack', instruction: 'Ajusta ATTACK corto, pero no completamente instantáneo.' },
+      { controlId: 'mxd-cutoff', instruction: 'Abre CUTOFF para un brass brillante.' },
+      { controlId: 'mxd-resonance', instruction: 'Mantén RESONANCE baja para conservar el cuerpo del acorde.' },
+      { controlId: 'mxd-release', instruction: 'Acorta RELEASE para dejar huecos entre golpes.' },
+    ] },
+  ],
+  'roland-s1': [
+    { title: 'Bajo ácido estilo SH-101', steps: [
+      { controlId: 's1-saw', instruction: 'Usa sierra como fuente principal; baja pulso, sub y ruido para escucharla sola.' },
+      { controlId: 's1-step', instruction: 'Entra en STEP, introduce una línea de bajo y pulsa PLAY.' },
+      { controlId: 's1-cutoff', instruction: 'Baja FREQ para dejar el sonido oscuro entre ataques.' },
+      { controlId: 's1-resonance', instruction: 'Sube RESO moderadamente para dar el carácter ácido.' },
+      { controlId: 's1-filter-env', instruction: 'Añade ENV para abrir el filtro en cada nota.' },
+      { controlId: 's1-decay', instruction: 'Con ATTACK corto y SUSTAIN bajo, ajusta DECAY para un golpe definido.' },
+    ] },
+    { title: 'Lead con OSC Draw y eco', steps: [
+      { controlId: 's1-draw', instruction: 'Pulsa SHIFT + 5, activa OSC Draw y dibuja la forma con los pads y TEMPO / VALUE.' },
+      { controlId: 's1-saw', instruction: 'Baja la sierra y sube el nivel de pulso para escuchar la onda dibujada.' },
+      { controlId: 's1-cutoff', instruction: 'Abre FREQ y mantén RESO moderada.' },
+      { controlId: 's1-lfo-rate', instruction: 'Añade poco LFO al oscilador y ajusta RATE para un vibrato suave.' },
+      { controlId: 's1-delay', instruction: 'Añade DELAY para obtener una cola rítmica sin tapar la frase.' },
+    ] },
+  ],
   'volca-drum': [
     { title: 'Bombo profundo', steps: [
       { controlId: 'vd-parts', instruction: 'Selecciona la parte 1 para construir el bombo.' },

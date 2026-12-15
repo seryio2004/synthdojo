@@ -36,7 +36,7 @@ type SynthEn = {
   variants?: Record<string, VariantEn>;
 };
 
-const HARDWARE_SYNTHS_EN: Record<HardwareSynth['id'], SynthEn> = {
+const HARDWARE_SYNTHS_EN: Partial<Record<HardwareSynth['id'], SynthEn>> = {
   'volca-drum': {
     aka: 'Digital Percussion Synthesizer (6 Parts)',
     type: 'DSP Percussion · Dual Layer + Waveguide',

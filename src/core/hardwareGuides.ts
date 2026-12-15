@@ -1,3 +1,4 @@
+import { NEW_HARDWARE_SYNTHS } from './hardwareNewSynths';
 import { INIT_PATCH, type SynthPatch } from './patch';
 
 export type ControlKind = 'knob' | 'button' | 'switch' | 'combo' | 'pad';
@@ -39,7 +40,7 @@ export type HardwareVariant = {
 };
 
 export type HardwareSynth = {
-  id: 'volca-drum' | 'digitakt-v2' | 'td3-acid' | 'pocket-operator';
+  id: 'volca-drum' | 'digitakt-v2' | 'td3-acid' | 'pocket-operator' | 'mvave-fm1' | 'arturia-microfreak' | 'korg-minilogue-xd' | 'roland-s1';
   name: string;
   brand: string;
   aka: string;
@@ -53,6 +54,7 @@ export type HardwareSynth = {
   controls: HardwareControl[];
   shortcuts: HardwareShortcut[];
   recipes: HardwareRecipe[];
+  softwareLinks?: { name: string; url: string; description: string; badge?: string }[];
   variants?: HardwareVariant[];
   labPatch?: SynthPatch;
 };
@@ -1140,4 +1142,5 @@ export const HARDWARE_SYNTHS: HardwareSynth[] = [
       },
     ],
   },
+  ...NEW_HARDWARE_SYNTHS,
 ];
