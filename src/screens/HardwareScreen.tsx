@@ -11,12 +11,14 @@ import {
   Sparkles,
   Zap,
 } from 'lucide-react';
+import { playHardwareDemo, stopHardwareDemo } from '../audio/hardwareDemos';
 import { RealMachineBench } from '../components/replicas/RealMachineBench';
 import {
   HARDWARE_SYNTHS,
   type HardwareControl,
   type HardwareSynth,
 } from '../core/hardwareGuides';
+import { HARDWARE_RECIPES } from '../core/hardwareRecipes';
 import { localizeHardwareSynth } from '../core/hardwareGuidesEn';
 import { useI18n } from '../core/i18n';
 import type { SynthPatch } from '../core/patch';
@@ -41,6 +43,18 @@ export function HardwareScreen({
   const [query, setQuery] = useState('');
   const [benchRunning, setBenchRunning] = useState(true);
   const [liveStep, setLiveStep] = useState(0);
+  const [guide, setGuide] = useState<{ recipe: number; step: number } | null>(null);
+  useEffect(() => { setGuide(null); }, [synthId, variantId]);
+  const [quiz, setQuiz] = useState<{ ids: string[]; index: number; score: number; answer: string | null } | null>(null);
+  useEffect(() => { setQuiz(null); }, [synthId, variantId, locale]);
+  const [demoPlaying, setDemoPlaying] = useState(false);
+  const [audioError, setAudioError] = useState('');
+  useEffect(() => {
+    stopHardwareDemo();
+    setDemoPlaying(false);
+    setAudioError('');
+    return stopHardwareDemo;
+  }, [selectedControlId, synthId, variantId]);
 
   const localizedSynths = useMemo(
     () => HARDWARE_SYNTHS.map((s) => localizeHardwareSynth(s, locale)),
@@ -107,6 +121,15 @@ export function HardwareScreen({
       );
     });
   }, [synth, activeSection, query]);
+
+  const recipes = HARDWARE_RECIPES[synthId];
+  const recipe = guide ? recipes[guide.recipe] : undefined;
+  const guidedStep = guide ? recipe?.steps[guide.step] : undefined;
+  const quizTarget = quiz ? synth.controls.find(c => c.id === quiz.ids[quiz.index]) : undefined;
+  const answerQuiz = (id: string) => {
+    if (!quiz || !quizTarget || quiz.answer) return;
+    setQuiz({ ...quiz, answer: id, score: quiz.score + Number(id === quizTarget.id) });
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
@@ -193,6 +216,52 @@ export function HardwareScreen({
         </div>
       )}
 
+      <section className="panel-tight" aria-label="Recetas guiadas">
+        <span className="legend">Recetas guiadas · {synth.name}</span>
+        <div className="chip-row">{recipes.map((item, index) => <button key={item.title} type="button"
+          className={`chip ${guide?.recipe === index ? 'active' : ''}`}
+          onClick={() => { setQuiz(null); setGuide({ recipe: index, step: 0 }); setSelectedControlId(item.steps[0].controlId); }}>
+          {item.title}
+        </button>)}</div>
+        {guide && recipe && guidedStep && <div aria-live="polite">
+          <p className="legend">{recipe.title} · Paso {guide.step + 1} / {recipe.steps.length}</p>
+          <p>{guidedStep.instruction}</p>
+          <p>Control resaltado: <strong>{synth.controls.find(c => c.id === guidedStep.controlId)?.label}</strong></p>
+          <div className="chip-row">
+            <button type="button" className="btn" disabled={guide.step === 0} onClick={() => {
+              const step = guide.step - 1; setGuide({ ...guide, step }); setSelectedControlId(recipe.steps[step].controlId);
+            }}>Anterior paso</button>
+            <button type="button" className="btn btn-primary" onClick={() => {
+              if (guide.step === recipe.steps.length - 1) { setGuide(null); return; }
+              const step = guide.step + 1; setGuide({ ...guide, step }); setSelectedControlId(recipe.steps[step].controlId);
+            }}>{guide.step === recipe.steps.length - 1 ? 'Terminar receta' : 'Siguiente paso'}</button>
+            <button type="button" className="btn" onClick={() => setGuide(null)}>Cerrar guía</button>
+          </div>
+        </div>}
+      </section>
+
+      <section className="panel-tight" aria-label="Quiz de la máquina">
+        <div className="chip-row">
+          <button type="button" className="btn btn-primary" onClick={() => {
+            stopHardwareDemo();
+            setGuide(null);
+            setQuiz({ ids: [...synth.controls].sort(() => Math.random() - 0.5).slice(0, 5).map(c => c.id), index: 0, score: 0, answer: null });
+          }}>{quiz ? 'Reiniciar Quiz' : 'Modo Quiz'}</button>
+          {quiz && <button type="button" className="btn" onClick={() => setQuiz(null)}>Salir del Quiz</button>}
+        </div>
+        {quiz && <div aria-live="polite">
+          {quizTarget ? <>
+            <p className="legend">Pregunta {quiz.index + 1} / {quiz.ids.length} · {quiz.score} aciertos</p>
+            <p>Encuentra el control que cumple esta función: <strong>{quizTarget.summary}</strong></p>
+            <p>Responde directamente sobre la réplica.</p>
+            {quiz.answer && <>
+              <p>{quiz.answer === quizTarget.id ? '¡Correcto!' : `Incorrecto. La respuesta es ${quizTarget.label}.`} Verde: respuesta correcta. Rojo: selección incorrecta.</p>
+              <button type="button" className="btn" onClick={() => setQuiz({ ...quiz, index: quiz.index + 1, answer: null })}>Continuar</button>
+            </>}
+          </> : <p>Puntuación final: {quiz.score} / {quiz.ids.length}. Puedes reiniciar para practicar otra ronda.</p>}
+        </div>}
+      </section>
+
       <div
         style={{
           display: 'grid',
@@ -243,8 +312,9 @@ export function HardwareScreen({
 
           <RealMachineBench
             synth={synth}
-            selectedId={selectedControl.id}
-            onSelect={setSelectedControlId}
+            selectedId={quiz ? '' : guidedStep?.controlId ?? selectedControl.id}
+            feedback={quiz?.answer && quizTarget ? { correctId: quizTarget.id, answerId: quiz.answer } : undefined}
+            onSelect={quiz ? answerQuiz : setSelectedControlId}
             liveStep={liveStep}
             running={benchRunning}
           />
@@ -271,7 +341,7 @@ export function HardwareScreen({
           </div>
         </div>
 
-        <aside className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 14, justifyContent: 'space-between' }}>
+        <aside hidden={!!quiz} className="panel" style={{ display: quiz ? 'none' : 'flex', flexDirection: 'column', gap: 14, justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span className="badge" style={{ background: 'var(--acid)', color: '#111111', borderColor: '#111111' }}>
@@ -286,6 +356,18 @@ export function HardwareScreen({
               {selectedControl.label}
             </h2>
 
+            <button type="button" className="btn btn-primary" disabled={demoPlaying}
+              onClick={async () => {
+                setAudioError('');
+                setDemoPlaying(true);
+                try { await playHardwareDemo(selectedControl); }
+                catch { setAudioError('No se pudo iniciar el audio. Inténtalo de nuevo.'); }
+                finally { setDemoPlaying(false); }
+              }}>
+              <Play size={15} /> {demoPlaying ? 'Reproduciendo…' : 'Escuchar ejemplo'}
+            </button>
+            <small>Ejemplo sintetizado orientativo · primera mitad base, segunda con variación.</small>
+            {audioError && <p role="alert">{audioError}</p>}
             <p style={{ margin: 0, fontSize: 14.5, fontWeight: 600 }}>{selectedControl.summary}</p>
 
             <div style={{ borderTop: '2px solid var(--line)', paddingTop: 12 }}>

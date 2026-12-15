@@ -10,6 +10,7 @@ type Props = {
   onSelect: (id: string) => void;
   liveStep: number;
   running: boolean;
+  feedback?: { correctId: string; answerId: string };
 };
 
 function ledPosition(id: HardwareSynth['id'], step: number) {
@@ -28,7 +29,7 @@ function ledPosition(id: HardwareSynth['id'], step: number) {
   }
 }
 
-export function RealMachineBench({ synth, selectedId, onSelect, liveStep, running }: Props) {
+export function RealMachineBench({ synth, selectedId, onSelect, liveStep, running, feedback }: Props) {
   const { t } = useI18n();
   const [guides, setGuides] = useState(true);
   const led = ledPosition(synth.id, liveStep);
@@ -45,6 +46,7 @@ export function RealMachineBench({ synth, selectedId, onSelect, liveStep, runnin
         </button>
         {synth.controls.map(({ id, pos: { x, y, w, h }, label }) => (
           <button key={id} type="button" className="machine-control"
+            data-result={feedback ? id === feedback.correctId ? 'correct' : id === feedback.answerId ? 'wrong' : undefined : undefined}
             aria-label={label} aria-pressed={selectedId === id}
             onClick={() => onSelect(id)}
             style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}>
