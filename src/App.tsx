@@ -8,10 +8,14 @@ import {
   Languages,
   Moon,
   Sliders,
+  Sparkles,
   Sun,
   TrendingUp,
 } from 'lucide-react';
+import { ReleaseNotesAutoPopup, ReleaseNotesModal } from './components/ReleaseNotesModal';
+import { RELEASES } from './content/releases';
 import { I18nProvider, type Locale } from './core/i18n';
+import { latestRelease } from './core/releaseNotes';
 import { INIT_PATCH, type SynthPatch } from './core/patch';
 import { decodePatch } from './core/patchStorage';
 import {
@@ -46,6 +50,8 @@ export default function App() {
   const [tab, setTab] = useState<NavTab>(sharedPatch ? 'lab' : 'today');
   const [labPatch, setLabPatch] = useState<SynthPatch>(() => sharedPatch ?? { ...INIT_PATCH });
   const [pendingExerciseId, setPendingExerciseId] = useState<string | null>(null);
+  const [changelogOpen, setChangelogOpen] = useState(false);
+  const currentVersion = latestRelease(RELEASES)?.version ?? '0.2.0';
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', state.theme);
@@ -109,6 +115,14 @@ export default function App() {
             <button
               type="button"
               className="nav-item"
+              onClick={() => setChangelogOpen(true)}
+            >
+              <Sparkles size={17} />
+              <span>{t(`Novedades · v${currentVersion}`, `What’s new · v${currentVersion}`)}</span>
+            </button>
+            <button
+              type="button"
+              className="nav-item"
               onClick={() => setLocale(state.locale === 'es' ? 'en' : 'es')}
             >
               <Languages size={17} />
@@ -164,6 +178,14 @@ export default function App() {
               <button
                 type="button"
                 className="chip"
+                onClick={() => setChangelogOpen(true)}
+                title={t('Ver novedades e historial de versiones', 'View what’s new and version history')}
+              >
+                v{currentVersion}
+              </button>
+              <button
+                type="button"
+                className="chip"
                 onClick={() => setLocale(state.locale === 'es' ? 'en' : 'es')}
                 title={t('Cambiar idioma', 'Switch language')}
               >
@@ -200,6 +222,12 @@ export default function App() {
             );
           })}
         </nav>
+        <ReleaseNotesAutoPopup />
+        <ReleaseNotesModal
+          visible={changelogOpen}
+          initialView="history"
+          onClose={() => setChangelogOpen(false)}
+        />
       </div>
     </I18nProvider>
   );

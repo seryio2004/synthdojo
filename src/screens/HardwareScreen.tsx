@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { playHardwareDemo, stopHardwareDemo } from '../audio/hardwareDemos';
 import { RealMachineBench } from '../components/replicas/RealMachineBench';
+import { VolcaDrumSimulator } from '../components/simulators/VolcaDrumSimulator';
 import { HardwareBridgeBanner } from '../components/HardwareBridgeBanner';
 import {
   HARDWARE_SYNTHS,
@@ -46,6 +47,7 @@ export function HardwareScreen({
 }) {
   const { locale, t } = useI18n();
   const [synthId, setSynthId] = useState<HardwareSynth['id']>('volca-drum');
+  const [volcaView, setVolcaView] = useState<'simulator' | 'manual'>('simulator');
   const [variantId, setVariantId] = useState<string>('po-33');
   const [selectedControlId, setSelectedControlId] = useState<string>(HARDWARE_SYNTHS[0].controls[0].id);
   const [activeSection, setActiveSection] = useState<string>('__ALL__');
@@ -180,15 +182,31 @@ export function HardwareScreen({
                 color: active ? '#111111' : undefined,
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                 <span className="legend" style={{ color: active ? '#111111' : undefined }}>
                   {item.brand}
                 </span>
-                <span className="mono" style={{ fontSize: 11, fontWeight: 700 }}>
-                  {item.variants
-                    ? `${item.variants.length} ${t('MODELOS', 'MODELS')}`
-                    : `${item.controls.length} CTRL`}
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {item.id === 'volca-drum' && (
+                    <span
+                      className="badge"
+                      style={{
+                        background: active ? '#111111' : 'var(--acid)',
+                        color: active ? '#D8FF3E' : '#111111',
+                        borderColor: '#111111',
+                        fontSize: 10,
+                        padding: '1px 6px',
+                      }}
+                    >
+                      SIM
+                    </span>
+                  )}
+                  <span className="mono" style={{ fontSize: 11, fontWeight: 700 }}>
+                    {item.variants
+                      ? `${item.variants.length} ${t('MODELOS', 'MODELS')}`
+                      : `${item.controls.length} CTRL`}
+                  </span>
+                </div>
               </div>
               <div style={{ fontFamily: 'var(--font-display)', fontSize: 20, fontWeight: 700, textTransform: 'uppercase' }}>
                 {item.name}
@@ -227,6 +245,46 @@ export function HardwareScreen({
         </div>
       )}
 
+      {synthId === 'volca-drum' && (
+        <section className="panel-tight" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <span className="legend">{t('KORG VOLCA DRUM · MODO DE PRÁCTICA', 'KORG VOLCA DRUM · PRACTICE MODE')}</span>
+            <p style={{ margin: '2px 0 0', fontSize: 13.5, color: 'var(--muted)' }}>
+              {volcaView === 'simulator'
+                ? t('Toca, programa pasos, usa combos con FUNC y completa misiones en tiempo real.', 'Play, program steps, use FUNC combos, and complete live verified missions.')
+                : t('Explora la foto cenital, fichas botón a botón y el modo Quiz.', 'Explore the top-down photo, button-by-button guide, and Quiz mode.')}
+            </p>
+          </div>
+          <div className="chip-row" role="tablist" aria-label={t('Modo Volca Drum', 'Volca Drum mode')}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={volcaView === 'simulator'}
+              className={`chip ${volcaView === 'simulator' ? 'active' : ''}`}
+              onClick={() => {
+                stopHardwareDemo();
+                setVolcaView('simulator');
+              }}
+            >
+              <Zap size={13} /> {t('Simulador interactivo', 'Interactive simulator')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={volcaView === 'manual'}
+              className={`chip ${volcaView === 'manual' ? 'active' : ''}`}
+              onClick={() => setVolcaView('manual')}
+            >
+              <Cpu size={13} /> {t('Manual botón a botón', 'Button-by-button manual')}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {synthId === 'volca-drum' && volcaView === 'simulator' ? (
+        <VolcaDrumSimulator />
+      ) : (
+      <>
       <section className="panel-tight" aria-label="Recetas guiadas">
         <span className="legend">Recetas guiadas · {synth.name}</span>
         <div className="chip-row">{recipes.map((item, index) => <button key={item.title} type="button"
@@ -621,6 +679,8 @@ export function HardwareScreen({
           </div>
         </section>
       </div>
+      </>
+      )}
 
       {synth.softwareLinks?.length ? (
         <section className="panel" aria-labelledby="hardware-software-heading" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

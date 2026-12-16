@@ -881,3 +881,134 @@ button.panel-tight:hover {
   outline: 2px solid var(--accent-text);
   outline-offset: -2px;
 }
+
+
+/* ==========================================================================
+   RELEASE NOTES MODAL (What's New / Version History)
+   ========================================================================== */
+.rn-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(11, 11, 10, 0.72);
+  backdrop-filter: blur(3px);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+
+.rn-dialog {
+  width: 100%;
+  max-width: 560px;
+  max-height: min(86vh, 720px);
+  background: var(--surface);
+  color: var(--fg);
+  border: 2px solid var(--line);
+  box-shadow: var(--shadow-hard);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.rn-header {
+  padding: 18px 20px 14px;
+  border-bottom: 2px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rn-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rn-icon-badge {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  background: var(--acid);
+  color: #111111;
+  border: 2px solid #111111;
+  flex-shrink: 0;
+}
+
+.rn-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.rn-date {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.rn-body {
+  padding: 18px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.rn-changes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rn-change-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.rn-change-text {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--fg);
+}
+
+.rn-release-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 18px;
+  border-top: 2px solid var(--line-soft);
+}
+
+.rn-release-block.first {
+  padding-top: 0;
+  border-top: none;
+}
+
+.rn-release-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rn-version-tag {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.rn-footer {
+  padding: 14px 20px;
+  border-top: 2px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: var(--bg);
+}
