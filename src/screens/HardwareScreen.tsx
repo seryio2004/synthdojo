@@ -13,7 +13,11 @@ import {
 } from 'lucide-react';
 import { playHardwareDemo, stopHardwareDemo } from '../audio/hardwareDemos';
 import { RealMachineBench } from '../components/replicas/RealMachineBench';
-import { VolcaDrumSimulator } from '../components/simulators/VolcaDrumSimulator';
+import {
+  VolcaDrumInspectorPanel,
+  VolcaDrumInteractiveBench,
+  useVolcaDrumSimulator,
+} from '../components/simulators/VolcaDrumSimulator';
 import { HardwareBridgeBanner } from '../components/HardwareBridgeBanner';
 import {
   HARDWARE_SYNTHS,
@@ -47,7 +51,9 @@ export function HardwareScreen({
 }) {
   const { locale, t } = useI18n();
   const [synthId, setSynthId] = useState<HardwareSynth['id']>('volca-drum');
-  const [volcaView, setVolcaView] = useState<'simulator' | 'manual'>('simulator');
+  const [volcaMode, setVolcaMode] = useState<'learn' | 'play'>('learn');
+  const isVolcaPlay = synthId === 'volca-drum' && volcaMode === 'play';
+  const volcaCtrl = useVolcaDrumSimulator(isVolcaPlay);
   const [variantId, setVariantId] = useState<string>('po-33');
   const [selectedControlId, setSelectedControlId] = useState<string>(HARDWARE_SYNTHS[0].controls[0].id);
   const [activeSection, setActiveSection] = useState<string>('__ALL__');
@@ -248,43 +254,42 @@ export function HardwareScreen({
       {synthId === 'volca-drum' && (
         <section className="panel-tight" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <span className="legend">{t('KORG VOLCA DRUM · MODO DE PRÁCTICA', 'KORG VOLCA DRUM · PRACTICE MODE')}</span>
+            <span className="legend">{t('KORG VOLCA DRUM · MODO DEL RENDER', 'KORG VOLCA DRUM · RENDER MODE')}</span>
             <p style={{ margin: '2px 0 0', fontSize: 13.5, color: 'var(--muted)' }}>
-              {volcaView === 'simulator'
-                ? t('Toca, programa pasos, usa combos con FUNC y completa misiones en tiempo real.', 'Play, program steps, use FUNC combos, and complete live verified missions.')
-                : t('Explora la foto cenital, fichas botón a botón y el modo Quiz.', 'Explore the top-down photo, button-by-button guide, and Quiz mode.')}
+              {volcaMode === 'learn'
+                ? t('Modo Aprender: haz clic sobre cada control de la foto para ver qué hace y probar el Quiz.', 'Learn mode: click any control on the photo to see what it does and try the Quiz.')
+                : t('Modo Usar / Testear: gira las perillas, pulsa botones y secuencia en vivo directamente sobre la foto real.', 'Play & Test mode: turn knobs, press buttons, and sequence live directly on the real photo.')}
             </p>
           </div>
-          <div className="chip-row" role="tablist" aria-label={t('Modo Volca Drum', 'Volca Drum mode')}>
+          <div className="chip-row" role="tablist" aria-label={t('Modo del Volca Drum', 'Volca Drum mode')}>
             <button
               type="button"
               role="tab"
-              aria-selected={volcaView === 'simulator'}
-              className={`chip ${volcaView === 'simulator' ? 'active' : ''}`}
-              onClick={() => {
-                stopHardwareDemo();
-                setVolcaView('simulator');
-              }}
+              aria-selected={volcaMode === 'learn'}
+              className={`chip ${volcaMode === 'learn' ? 'active' : ''}`}
+              onClick={() => setVolcaMode('learn')}
             >
-              <Zap size={13} /> {t('Simulador interactivo', 'Interactive simulator')}
+              <Cpu size={13} /> {t('Aprender (botones)', 'Learn (buttons)')}
             </button>
             <button
               type="button"
               role="tab"
-              aria-selected={volcaView === 'manual'}
-              className={`chip ${volcaView === 'manual' ? 'active' : ''}`}
-              onClick={() => setVolcaView('manual')}
+              aria-selected={volcaMode === 'play'}
+              className={`chip ${volcaMode === 'play' ? 'active' : ''}`}
+              onClick={() => {
+                stopHardwareDemo();
+                setQuiz(null);
+                setGuide(null);
+                setVolcaMode('play');
+              }}
             >
-              <Cpu size={13} /> {t('Manual botón a botón', 'Button-by-button manual')}
+              <Zap size={13} /> {t('Usar / Testear', 'Play / Test')}
             </button>
           </div>
         </section>
       )}
 
-      {synthId === 'volca-drum' && volcaView === 'simulator' ? (
-        <VolcaDrumSimulator />
-      ) : (
-      <>
+      {!isVolcaPlay && (
       <section className="panel-tight" aria-label="Recetas guiadas">
         <span className="legend">Recetas guiadas · {synth.name}</span>
         <div className="chip-row">{recipes.map((item, index) => <button key={item.title} type="button"
@@ -308,7 +313,9 @@ export function HardwareScreen({
           </div>
         </div>}
       </section>
+      )}
 
+      {!isVolcaPlay && (
       <section className="panel-tight" aria-label="Quiz de la máquina">
         <div className="chip-row">
           <button type="button" className="btn btn-primary" onClick={() => {
@@ -330,6 +337,7 @@ export function HardwareScreen({
           </> : <p>Puntuación final: {quiz.score} / {quiz.ids.length}. Puedes reiniciar para practicar otra ronda.</p>}
         </div>}
       </section>
+      )}
 
       <div
         style={{
@@ -365,29 +373,33 @@ export function HardwareScreen({
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span className="mono" style={{ fontSize: 11, color: '#C8C3B8' }}>
-                STEP {String(liveStep + 1).padStart(2, '0')}/16
+                STEP {String((isVolcaPlay ? (volcaCtrl.playhead ?? 0) : liveStep) + 1).padStart(2, '0')}/16
               </span>
               <button
                 type="button"
-                onClick={() => setBenchRunning((r) => !r)}
+                onClick={isVolcaPlay ? volcaCtrl.togglePlay : () => setBenchRunning((r) => !r)}
                 className="live-pill"
                 style={{ cursor: 'pointer' }}
               >
-                {benchRunning ? <Pause size={11} /> : <Play size={11} />}
-                128 BPM
+                {(isVolcaPlay ? volcaCtrl.state.playing : benchRunning) ? <Pause size={11} /> : <Play size={11} />}
+                {isVolcaPlay ? `${volcaCtrl.state.tempo} BPM` : '128 BPM'}
               </button>
             </div>
           </div>
 
-          <RealMachineBench
-            synth={synth}
-            showControlLabels={!quiz}
-            selectedId={quiz ? '' : guidedStep?.controlId ?? selectedControl.id}
-            feedback={quiz?.answer && quizTarget ? { correctId: quizTarget.id, answerId: quiz.answer } : undefined}
-            onSelect={quiz ? answerQuiz : setSelectedControlId}
-            liveStep={liveStep}
-            running={benchRunning}
-          />
+          {isVolcaPlay ? (
+            <VolcaDrumInteractiveBench imageUrl={synth.imageUrl} ctrl={volcaCtrl} />
+          ) : (
+            <RealMachineBench
+              synth={synth}
+              showControlLabels={!quiz}
+              selectedId={quiz ? '' : guidedStep?.controlId ?? selectedControl.id}
+              feedback={quiz?.answer && quizTarget ? { correctId: quizTarget.id, answerId: quiz.answer } : undefined}
+              onSelect={quiz ? answerQuiz : setSelectedControlId}
+              liveStep={liveStep}
+              running={benchRunning}
+            />
+          )}
 
           <div
             className="sunken"
@@ -411,6 +423,9 @@ export function HardwareScreen({
           </div>
         </div>
 
+        {isVolcaPlay ? (
+          <VolcaDrumInspectorPanel ctrl={volcaCtrl} />
+        ) : (
         <aside hidden={!!quiz} className="panel" style={{ display: quiz ? 'none' : 'flex', flexDirection: 'column', gap: 14, justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -513,6 +528,7 @@ export function HardwareScreen({
             )}
           </div>
         </aside>
+        )}
       </div>
 
       <section className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -679,8 +695,6 @@ export function HardwareScreen({
           </div>
         </section>
       </div>
-      </>
-      )}
 
       {synth.softwareLinks?.length ? (
         <section className="panel" aria-labelledby="hardware-software-heading" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

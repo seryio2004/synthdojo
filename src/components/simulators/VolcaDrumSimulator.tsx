@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Circle, Play, RotateCcw, Sparkles, Square, Target, Volume2 } from 'lucide-react';
 import { VolcaDrumAudioEngine } from '../../audio/volcaDrumEngine';
 import { useI18n } from '../../core/i18n';
@@ -20,8 +20,138 @@ import {
   type VolcaPresetId,
   type VolcaSelectParam,
 } from '../../core/volcaDrumState';
-import { Knob } from '../Knob';
+import '../replicas/RealMachineBench.css';
 import './VolcaDrumSimulator.css';
+
+const SWEEP = 270;
+
+function polar(r: number, deg: number, c: number) {
+  const a = ((deg - 90) * Math.PI) / 180;
+  return { x: c + r * Math.cos(a), y: c + r * Math.sin(a) };
+}
+
+type PhotoKnobProps = {
+  cx: number;
+  cy: number;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  defaultValue?: number;
+  format?: (v: number) => string;
+  accent?: string;
+  onChange: (v: number) => void;
+};
+
+/**
+ * Interactive rotary knob overlaid directly on top of a physical knob on the Volca Drum photo.
+ * Drag vertically (or use mouse wheel / arrow keys) to turn it live.
+ */
+function PhotoKnob({
+  cx,
+  cy,
+  label,
+  value,
+  min,
+  max,
+  defaultValue,
+  format = (v) => String(Math.round(v)),
+  accent = '#D8FF3E',
+  onChange,
+}: PhotoKnobProps) {
+  const dragRef = useRef<{ startY: number; startNorm: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const norm = max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0;
+  const angle = -SWEEP / 2 + norm * SWEEP;
+  const c = 24;
+  const arcR = 21;
+  const start = polar(arcR, -SWEEP / 2, c);
+  const end = polar(arcR, angle, c);
+  const largeArc = norm * SWEEP > 180 ? 1 : 0;
+  const p1 = polar(5, angle, c);
+  const p2 = polar(17, angle, c);
+
+  const commitNorm = (nextNorm: number) => {
+    const clamped = Math.min(1, Math.max(0, nextNorm));
+    const nextVal = Math.round(min + clamped * (max - min));
+    if (nextVal !== value) onChange(nextVal);
+  };
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = { startY: e.clientY, startNorm: norm };
+    setDragging(true);
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return;
+    const dy = dragRef.current.startY - e.clientY;
+    const sensitivity = e.shiftKey ? 320 : 130;
+    commitNorm(dragRef.current.startNorm + dy / sensitivity);
+  };
+
+  const onPointerUp = () => {
+    dragRef.current = null;
+    setDragging(false);
+  };
+
+  const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    commitNorm(norm + (e.deltaY < 0 ? 0.05 : -0.05));
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      commitNorm(norm + 0.05);
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      commitNorm(norm - 0.05);
+    }
+  };
+
+  return (
+    <div
+      role="slider"
+      tabIndex={0}
+      aria-label={label}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      aria-valuetext={format(value)}
+      className={`vd-photo-knob ${dragging ? 'dragging' : ''}`}
+      style={{ left: `${cx}%`, top: `${cy}%` }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onWheel={onWheel}
+      onKeyDown={onKeyDown}
+      onDoubleClick={() => {
+        if (defaultValue !== undefined) onChange(defaultValue);
+      }}
+    >
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx={c} cy={c} r={arcR} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="2.5" />
+        {norm > 0.005 && (
+          <path
+            d={`M ${start.x} ${start.y} A ${arcR} ${arcR} 0 ${largeArc} 1 ${end.x} ${end.y}`}
+            fill="none"
+            stroke={accent}
+            strokeWidth="3.2"
+            strokeLinecap="round"
+          />
+        )}
+        <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={accent} strokeWidth="3" strokeLinecap="round" />
+      </svg>
+      <span className="vd-photo-tooltip">
+        {label}: {format(value)}
+      </span>
+    </div>
+  );
+}
 
 const FUNC_STEP_LABELS: Record<number, string> = {
   7: 'CHOKE',
@@ -46,8 +176,30 @@ const PARAM_SHORT_LABEL: Record<VolcaSelectParam, string> = {
   PAN: 'PAN',
 };
 
-export function VolcaDrumSimulator() {
-  const { locale, t } = useI18n();
+export type VolcaDrumController = {
+  state: VolcaDrumState;
+  playhead: number | null;
+  activeMission: VolcaMission | null;
+  missionProgress: {
+    checks: boolean[];
+    completed: number;
+    total: number;
+    firstPending: number;
+    allDone: boolean;
+  } | null;
+  setState: React.Dispatch<React.SetStateAction<VolcaDrumState>>;
+  togglePlay: () => void;
+  triggerSelectedPart: () => void;
+  selectAndTriggerPart: (partIdx: number) => void;
+  pressKey: (stepIdx: number) => void;
+  toggleStepDirect: (stepIdx: number) => void;
+  loadPreset: (presetId: VolcaPresetId) => void;
+  startMission: (mission: VolcaMission) => void;
+  closeMission: () => void;
+  playheadRef: React.RefObject<number | null>;
+};
+
+export function useVolcaDrumSimulator(enabled: boolean): VolcaDrumController {
   const [state, setState] = useState<VolcaDrumState>(() => createVolcaPreset('techno'));
   const [playhead, setPlayhead] = useState<number | null>(null);
   const [activeMissionId, setActiveMissionId] = useState<string | null>(null);
@@ -67,6 +219,15 @@ export function VolcaDrumSimulator() {
       engineRef.current.syncState(state);
     }
   }, [state]);
+
+  // Stop audio when switching away from play mode or unmounting
+  useEffect(() => {
+    if (!enabled) {
+      engineRef.current?.stop();
+      setPlayhead(null);
+      setState((prev) => (prev.playing ? { ...prev, playing: false, recording: false } : prev));
+    }
+  }, [enabled]);
 
   useEffect(() => {
     return () => {
@@ -106,7 +267,7 @@ export function VolcaDrumSimulator() {
         const next: VolcaDrumState = {
           ...prev,
           selectedPart: partIdx,
-          oledFlash: `PART ${partIdx + 1} · ${prev.parts[partIdx].name}`,
+          oledFlash: `P${partIdx + 1} ${prev.parts[partIdx].name}`,
         };
         if (!prev.parts[partIdx].muted) {
           getEngine().triggerPartNow(prev.parts[partIdx], next, false);
@@ -117,8 +278,68 @@ export function VolcaDrumSimulator() {
     [getEngine],
   );
 
-  // Keyboard shortcuts: Space (Play/Stop), Shift (FUNC), 1-6 (Trigger/Select Parts)
+  const triggerSelectedPart = useCallback(() => {
+    setState((prev) => {
+      const part = prev.parts[prev.selectedPart];
+      if (!part.muted) {
+        getEngine().triggerPartNow(part, prev, false);
+      }
+      return prev;
+    });
+  }, [getEngine]);
+
+  const pressKey = useCallback(
+    (stepIdx: number) => {
+      setState((prev) => {
+        // On real Volca Drum: in PLAY mode (and not FUNC), keys 1-6 select & trigger PARTS 1-6
+        if (prev.mode === 'PLAY' && !prev.funcLatched && stepIdx < 6) {
+          const next: VolcaDrumState = {
+            ...prev,
+            selectedPart: stepIdx,
+            oledFlash: `P${stepIdx + 1} ${prev.parts[stepIdx].name}`,
+          };
+          if (!prev.parts[stepIdx].muted) {
+            getEngine().triggerPartNow(prev.parts[stepIdx], next, false);
+          }
+          return next;
+        }
+        const result = handleStepPress(prev, stepIdx);
+        if (result.triggerPart !== undefined) {
+          getEngine().triggerPartNow(result.state.parts[result.triggerPart], result.state, false);
+        }
+        if (result.jumpToStep !== undefined && prev.playing) {
+          getEngine().jumpToStep(result.jumpToStep);
+        }
+        return result.state;
+      });
+    },
+    [getEngine],
+  );
+
+  const toggleStepDirect = useCallback((stepIdx: number) => {
+    setState((prev) => {
+      const next = handleStepPress({ ...prev, mode: 'EDIT_STEP', funcLatched: false }, stepIdx).state;
+      return { ...next, mode: prev.mode, funcLatched: prev.funcLatched };
+    });
+  }, []);
+
+  const loadPreset = useCallback((presetId: VolcaPresetId) => {
+    engineRef.current?.stop();
+    setPlayhead(null);
+    setState(createVolcaPreset(presetId));
+  }, []);
+
+  const startMission = useCallback(
+    (mission: VolcaMission) => {
+      loadPreset(mission.presetId);
+      setActiveMissionId(mission.id);
+    },
+    [loadPreset],
+  );
+
+  // Keyboard shortcuts when play mode is active
   useEffect(() => {
+    if (!enabled) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) {
         return;
@@ -143,18 +364,7 @@ export function VolcaDrumSimulator() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [togglePlay, selectAndTriggerPart]);
-
-  const loadPreset = (presetId: VolcaPresetId) => {
-    engineRef.current?.stop();
-    setPlayhead(null);
-    setState(createVolcaPreset(presetId));
-  };
-
-  const startMission = (mission: VolcaMission) => {
-    loadPreset(mission.presetId);
-    setActiveMissionId(mission.id);
-  };
+  }, [enabled, togglePlay, selectAndTriggerPart]);
 
   const activeMission = useMemo(
     () => VOLCA_DRUM_MISSIONS.find((m) => m.id === activeMissionId) ?? null,
@@ -169,29 +379,519 @@ export function VolcaDrumSimulator() {
     return { checks, completed, total: activeMission.steps.length, firstPending, allDone: completed === activeMission.steps.length };
   }, [activeMission, state]);
 
+  return {
+    state,
+    playhead,
+    activeMission,
+    missionProgress,
+    setState,
+    togglePlay,
+    triggerSelectedPart,
+    selectAndTriggerPart,
+    pressKey,
+    toggleStepDirect,
+    loadPreset,
+    startMission,
+    closeMission: () => setActiveMissionId(null),
+    playheadRef,
+  };
+}
+
+/**
+ * Renders the EXACT real Korg Volca Drum photo inside `.machine-bench` with interactive
+ * knobs, backlit buttons, live OLED display, and 16 capacitive touch keys + LED rail.
+ */
+export function VolcaDrumInteractiveBench({
+  imageUrl,
+  ctrl,
+}: {
+  imageUrl: string;
+  ctrl: VolcaDrumController;
+}) {
+  const { t } = useI18n();
+  const { state, playhead, setState, togglePlay, pressKey, toggleStepDirect, playheadRef } = ctrl;
+  const currentPart = state.parts[state.selectedPart];
+  const activeLayer = getActiveLayer(state);
+  const selectDisplay = getSelectParamDisplay(state);
+  const selectParamIdx = VOLCA_SELECT_PARAMS.indexOf(state.selectParam);
+
+  return (
+    <div className="machine-replica">
+      <div className="machine-bench" data-synth="volca-drum">
+        <img src={imageUrl} alt="Korg Volca Drum, vista cenital interactiva" />
+        <div className="vd-overlay-hud">
+          <span className="machine-camera">LIVE SIM</span>
+          <span className="machine-angle">
+            {state.funcLatched ? 'FUNC LATCHED' : `MODE: ${state.mode}`}
+          </span>
+
+          {/* LIVE OLED DISPLAY aligned right over the hardware screen */}
+          <div className="vd-oled-overlay" aria-live="polite">
+            <div className="vd-oled-line-top">
+              <span>
+                P{state.selectedPart + 1} LAY {state.layerTarget}
+              </span>
+              <span>{state.waveguide.model}</span>
+            </div>
+            <div className="vd-oled-line-mid">
+              <span>SRC:{activeLayer.src}</span>
+              <span>MOD:{activeLayer.modType}</span>
+              <span>EG:{activeLayer.egType}</span>
+            </div>
+            <div className="vd-oled-line-bot">
+              <span>{state.oledFlash ?? `${selectDisplay.label}:${selectDisplay.valueText}`}</span>
+              <span>{state.tempo}</span>
+            </div>
+          </div>
+
+          {/* 14 PHYSICAL ROTARY KNOBS overlaid in their exact positions on volca-drum.png */}
+          <PhotoKnob
+            cx={12.7}
+            cy={34.8}
+            label={state.selectParam === 'LEVEL' ? 'LEVEL/VALUE' : selectDisplay.label}
+            value={selectDisplay.numericValue}
+            min={selectDisplay.min}
+            max={selectDisplay.max}
+            format={() => selectDisplay.valueText}
+            onChange={(v) => setState((prev) => setSelectParamValue(prev, v))}
+          />
+          <PhotoKnob
+            cx={21.8}
+            cy={34.8}
+            label="MOD AMOUNT"
+            value={activeLayer.modAmount}
+            min={0}
+            max={100}
+            defaultValue={0}
+            onChange={(v) => setState((prev) => setLayerKnob(prev, 'modAmount', v, playheadRef.current))}
+          />
+          <PhotoKnob
+            cx={30.9}
+            cy={34.8}
+            label="MOD RATE"
+            value={activeLayer.modRate}
+            min={0}
+            max={100}
+            defaultValue={50}
+            onChange={(v) => setState((prev) => setLayerKnob(prev, 'modRate', v, playheadRef.current))}
+          />
+          <PhotoKnob
+            cx={40.0}
+            cy={34.8}
+            label="SELECT/PARAM"
+            value={selectParamIdx}
+            min={0}
+            max={VOLCA_SELECT_PARAMS.length - 1}
+            format={(v) => VOLCA_SELECT_PARAMS[Math.round(v)] ?? 'LEVEL'}
+            onChange={(v) => {
+              const nextParam = VOLCA_SELECT_PARAMS[Math.round(v)] ?? 'LEVEL';
+              setState((prev) => ({ ...prev, selectParam: nextParam, oledFlash: `PARAM:${nextParam}` }));
+            }}
+          />
+
+          <PhotoKnob
+            cx={12.7}
+            cy={45.2}
+            label="PITCH"
+            value={activeLayer.pitch}
+            min={0}
+            max={100}
+            defaultValue={45}
+            onChange={(v) => setState((prev) => setLayerKnob(prev, 'pitch', v, playheadRef.current))}
+          />
+          <PhotoKnob
+            cx={21.8}
+            cy={45.2}
+            label="EG ATTACK"
+            value={activeLayer.egAttack}
+            min={0}
+            max={100}
+            defaultValue={0}
+            onChange={(v) => setState((prev) => setLayerKnob(prev, 'egAttack', v, playheadRef.current))}
+          />
+          <PhotoKnob
+            cx={30.9}
+            cy={45.2}
+            label="EG RELEASE"
+            value={activeLayer.egRelease}
+            min={0}
+            max={100}
+            defaultValue={35}
+            onChange={(v) => setState((prev) => setLayerKnob(prev, 'egRelease', v, playheadRef.current))}
+          />
+          <PhotoKnob
+            cx={40.0}
+            cy={45.2}
+            label="SEND → WG"
+            value={currentPart.send}
+            min={0}
+            max={100}
+            defaultValue={0}
+            format={(v) => `${Math.round(v)}%`}
+            onChange={(v) => setState((prev) => setPartSend(prev, v, playheadRef.current))}
+          />
+
+          {/* WAVEGUIDE TRIANGLE */}
+          <PhotoKnob
+            cx={55.8}
+            cy={34.8}
+            label="WG DECAY"
+            value={state.waveguide.decay}
+            min={0}
+            max={100}
+            defaultValue={50}
+            onChange={(v) => setState((prev) => setWaveguideParam(prev, 'decay', v, playheadRef.current))}
+          />
+          <PhotoKnob
+            cx={64.9}
+            cy={34.8}
+            label="WG BODY"
+            value={state.waveguide.body}
+            min={0}
+            max={100}
+            defaultValue={55}
+            onChange={(v) => setState((prev) => setWaveguideParam(prev, 'body', v, playheadRef.current))}
+          />
+          <PhotoKnob
+            cx={60.4}
+            cy={45.2}
+            label="WG TUNE"
+            value={state.waveguide.tune}
+            min={0}
+            max={100}
+            defaultValue={50}
+            onChange={(v) => setState((prev) => setWaveguideParam(prev, 'tune', v, playheadRef.current))}
+          />
+
+          {/* GLOBAL KNOBS */}
+          <PhotoKnob
+            cx={76.2}
+            cy={30.0}
+            label="SWING"
+            value={state.swing}
+            min={50}
+            max={75}
+            defaultValue={50}
+            format={(v) => `${Math.round(v)}%`}
+            onChange={(v) => setState((prev) => ({ ...prev, swing: Math.round(v), oledFlash: `SWING:${Math.round(v)}%` }))}
+          />
+          <PhotoKnob
+            cx={84.3}
+            cy={30.0}
+            label="TEMPO"
+            value={state.tempo}
+            min={40}
+            max={240}
+            defaultValue={128}
+            format={(v) => `${Math.round(v)} BPM`}
+            onChange={(v) => setState((prev) => ({ ...prev, tempo: Math.round(v), oledFlash: `BPM:${Math.round(v)}` }))}
+          />
+          <PhotoKnob
+            cx={92.4}
+            cy={30.0}
+            label="VOLUME"
+            value={state.volume}
+            min={0}
+            max={100}
+            defaultValue={82}
+            format={(v) => `${Math.round(v)}%`}
+            onChange={(v) => setState((prev) => ({ ...prev, volume: Math.round(v), oledFlash: `VOL:${Math.round(v)}%` }))}
+          />
+
+          {/* 8 PHYSICAL TACTILE BUTTONS aligned directly on the photo */}
+          <button
+            type="button"
+            className={`vd-photo-btn ${state.mode === 'EDIT_STEP' ? 'lit' : ''}`}
+            style={{ left: '18.6%' }}
+            aria-label="EDIT / STEP"
+            aria-pressed={state.mode === 'EDIT_STEP'}
+            onClick={() =>
+              setState((prev) => ({
+                ...prev,
+                mode: prev.mode === 'EDIT_STEP' ? 'PLAY' : 'EDIT_STEP',
+                oledFlash: prev.mode === 'EDIT_STEP' ? 'MODE:PLAY' : 'EDIT STEP',
+              }))
+            }
+          >
+            <span className="vd-photo-tooltip">EDIT / STEP</span>
+          </button>
+
+          <button
+            type="button"
+            className={`vd-photo-btn ${state.mode === 'ACT_STEP' || state.mode === 'SLICE' ? 'lit' : ''}`}
+            style={{ left: '27.6%' }}
+            aria-label="ACT. STEP / SLICE"
+            aria-pressed={state.mode === 'ACT_STEP' || state.mode === 'SLICE'}
+            onClick={() => setState((prev) => pressActStepButton(prev))}
+          >
+            <span className="vd-photo-tooltip">{state.funcLatched ? 'SLICE (FUNC)' : 'ACT. STEP'}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`vd-photo-btn ${state.mode === 'ACCENT' ? 'lit' : ''}`}
+            style={{ left: '36.7%' }}
+            aria-label="LAYER 1/2 / ACCENT"
+            onClick={() => setState((prev) => cycleLayerTarget(prev))}
+          >
+            <span className="vd-photo-tooltip">
+              {state.funcLatched ? 'ACCENT (FUNC)' : `LAYER ${state.layerTarget}`}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={`vd-photo-btn ${state.mode === 'STEP_JUMP' ? 'lit' : ''}`}
+            style={{ left: '52.5%' }}
+            aria-label="STEP JUMP"
+            aria-pressed={state.mode === 'STEP_JUMP'}
+            onClick={() =>
+              setState((prev) => ({
+                ...prev,
+                mode: prev.mode === 'STEP_JUMP' ? 'PLAY' : 'STEP_JUMP',
+                oledFlash: prev.mode === 'STEP_JUMP' ? 'MODE:PLAY' : 'STEP JUMP',
+              }))
+            }
+          >
+            <span className="vd-photo-tooltip">STEP JUMP</span>
+          </button>
+
+          <button
+            type="button"
+            className={`vd-photo-btn ${state.mode === 'MUTE' ? 'lit' : ''}`}
+            style={{ left: '61.6%' }}
+            aria-label="MUTE"
+            aria-pressed={state.mode === 'MUTE'}
+            onClick={() =>
+              setState((prev) => ({
+                ...prev,
+                mode: prev.mode === 'MUTE' ? 'PLAY' : 'MUTE',
+                oledFlash: prev.mode === 'MUTE' ? 'MODE:PLAY' : 'MODE:MUTE',
+              }))
+            }
+          >
+            <span className="vd-photo-tooltip">MUTE</span>
+          </button>
+
+          <button
+            type="button"
+            className={`vd-photo-btn ${state.playing ? 'lit-acid' : ''}`}
+            style={{ left: '70.7%' }}
+            aria-label={state.playing ? 'STOP' : 'PLAY'}
+            aria-pressed={state.playing}
+            onClick={togglePlay}
+          >
+            <span className="vd-photo-tooltip">{state.playing ? 'STOP' : 'PLAY'}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`vd-photo-btn ${state.recording ? 'lit' : ''}`}
+            style={{ left: '79.8%' }}
+            aria-label="REC (Motion Sequence)"
+            aria-pressed={state.recording}
+            onClick={() =>
+              setState((prev) => ({
+                ...prev,
+                recording: !prev.recording,
+                oledFlash: !prev.recording ? 'MOTION REC' : 'REC OFF',
+              }))
+            }
+          >
+            <span className="vd-photo-tooltip">REC (MOTION)</span>
+          </button>
+
+          <button
+            type="button"
+            className={`vd-photo-btn ${state.funcLatched ? 'lit-acid' : ''}`}
+            style={{ left: '88.9%' }}
+            aria-label="FUNC"
+            aria-pressed={state.funcLatched}
+            onClick={() =>
+              setState((prev) => ({
+                ...prev,
+                funcLatched: !prev.funcLatched,
+                oledFlash: !prev.funcLatched ? 'FUNC ON' : 'FUNC OFF',
+              }))
+            }
+          >
+            <span className="vd-photo-tooltip">FUNC (SHIFT)</span>
+          </button>
+
+          {/* 16 CAPACITIVE TOUCH KEYS (1-6 = Parts in PLAY mode, 1-16 = Steps/Combos) */}
+          {Array.from({ length: 16 }, (_, idx) => {
+            const x = 7.4 + ((92.5 - 7.4) * idx) / 15;
+            const step = currentPart.steps[idx];
+            const isPlayhead = playhead === idx;
+            const isSelectedPart = state.mode === 'PLAY' && !state.funcLatched && idx === state.selectedPart;
+            const isMutedPart = idx < 6 && state.parts[idx].muted && (state.mode === 'PLAY' || state.mode === 'MUTE');
+            const isSkipped = !state.activeSteps[idx];
+            const funcLabel = FUNC_STEP_LABELS[idx];
+            const isFuncTarget = state.funcLatched && Boolean(funcLabel);
+
+            const keyLedOn =
+              state.mode === 'PLAY' && !state.funcLatched
+                ? idx < 6
+                  ? idx === state.selectedPart
+                  : step.active
+                : state.mode === 'ACT_STEP'
+                  ? !isSkipped
+                  : state.mode === 'MUTE'
+                    ? idx < 6 && !state.parts[idx].muted
+                    : step.active;
+
+            const badge =
+              isFuncTarget && funcLabel
+                ? funcLabel
+                : step.slice > 1
+                  ? `×${step.slice}`
+                  : step.accent
+                    ? 'ACC'
+                    : '';
+
+            return (
+              <button
+                key={idx}
+                type="button"
+                className={[
+                  'vd-photo-key',
+                  isSelectedPart ? 'selected-part' : '',
+                  isFuncTarget ? 'func-target' : '',
+                  isSkipped && state.mode === 'ACT_STEP' ? 'skipped' : '',
+                  isMutedPart ? 'muted' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                style={{ left: `${x}%` }}
+                aria-label={
+                  state.mode === 'PLAY' && !state.funcLatched && idx < 6
+                    ? `PART ${idx + 1} (${state.parts[idx].name})`
+                    : t(`Paso ${idx + 1}`, `Step ${idx + 1}`)
+                }
+                onClick={() => pressKey(idx)}
+              >
+                <span className={`vd-key-led ${isPlayhead ? 'playhead' : keyLedOn ? 'on' : ''}`} />
+                {badge && <span className="vd-key-badge">{badge}</span>}
+              </button>
+            );
+          })}
+
+          {/* BOTTOM 16-LED SEQUENCER RAIL (direct step toggle even while in PLAY mode) */}
+          {Array.from({ length: 16 }, (_, idx) => {
+            const x = 7.4 + ((92.5 - 7.4) * idx) / 15;
+            const step = currentPart.steps[idx];
+            const isPlayhead = playhead === idx;
+            const isSkipped = !state.activeSteps[idx];
+            return (
+              <button
+                key={`rail-${idx}`}
+                type="button"
+                className="vd-rail-step"
+                style={{ left: `${x}%` }}
+                title={t(`Paso ${idx + 1} (clic para activar/desactivar)`, `Step ${idx + 1} (click to toggle)`)}
+                aria-label={t(`Activar paso ${idx + 1}`, `Toggle step ${idx + 1}`)}
+                aria-pressed={step.active}
+                onClick={() => toggleStepDirect(idx)}
+              >
+                <span
+                  className={[
+                    'vd-rail-led',
+                    isPlayhead ? 'playhead' : step.active ? 'active' : '',
+                    isSkipped ? 'skipped' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Right-hand panel for Play / Test mode (sits in the exact same column as the Manual card in Learn mode).
+ */
+export function VolcaDrumInspectorPanel({ ctrl }: { ctrl: VolcaDrumController }) {
+  const { locale, t } = useI18n();
+  const {
+    state,
+    activeMission,
+    missionProgress,
+    setState,
+    togglePlay,
+    triggerSelectedPart,
+    loadPreset,
+    startMission,
+    closeMission,
+  } = ctrl;
   const currentPart = state.parts[state.selectedPart];
   const activeLayer = getActiveLayer(state);
   const selectDisplay = getSelectParamDisplay(state);
 
-  const onStepClick = (stepIdx: number) => {
-    setState((prev) => {
-      const result = handleStepPress(prev, stepIdx);
-      if (result.triggerPart !== undefined) {
-        getEngine().triggerPartNow(result.state.parts[result.triggerPart], result.state, false);
-      }
-      if (result.jumpToStep !== undefined && prev.playing) {
-        getEngine().jumpToStep(result.jumpToStep);
-      }
-      return result.state;
-    });
-  };
-
   return (
-    <div className="vd-sim-wrap">
-      {/* Top Bar: Presets + Interactive Missions */}
-      <div className="panel-tight vd-toolbar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span className="legend">{t('Kit:', 'Kit:')}</span>
+    <aside className="panel vd-inspector">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <span className="badge" style={{ background: 'var(--acid)', color: '#111111', borderColor: '#111111' }}>
+          {t('MODO USAR / TESTEAR', 'PLAY & TEST MODE')}
+        </span>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button type="button" className="btn btn-sm btn-primary" onClick={togglePlay}>
+            {state.playing ? <Square size={13} /> : <Play size={13} />}
+            {state.playing ? 'STOP' : 'PLAY'}
+          </button>
+          <button type="button" className="btn btn-sm" onClick={triggerSelectedPart}>
+            <Volume2 size={13} /> P{state.selectedPart + 1}
+          </button>
+        </div>
+      </div>
+
+      {/* Enlarged OLED Telemetry */}
+      <div className="vd-inspector-oled">
+        <div className="vd-inspector-oled-row" style={{ fontWeight: 700 }}>
+          <span>
+            PART {state.selectedPart + 1} · {currentPart.name}
+          </span>
+          <span>LAYER {state.layerTarget}</span>
+        </div>
+        <div className="vd-inspector-oled-row" style={{ color: '#ffd1a8' }}>
+          <span>SRC: {activeLayer.src}</span>
+          <span>MOD: {activeLayer.modType}</span>
+          <span>EG: {activeLayer.egType}</span>
+          <span>WG: {state.waveguide.model}</span>
+        </div>
+        <div className="vd-inspector-oled-row" style={{ borderTop: '1px solid rgba(255,141,82,0.28)', paddingTop: 5 }}>
+          <span>{state.oledFlash ?? `${selectDisplay.label}: ${selectDisplay.valueText}`}</span>
+          <span>
+            {state.tempo} BPM · SW {state.swing}%
+          </span>
+        </div>
+      </div>
+
+      {/* Quick SELECT / PARAM picker (mirrors turning SELECT/PARAM knob) */}
+      <div>
+        <span className="legend">{t('SELECT / PARAM (edita con LEVEL/VALUE)', 'SELECT / PARAM (edit with LEVEL/VALUE)')}</span>
+        <div className="vd-param-grid" style={{ marginTop: 6 }}>
+          {VOLCA_SELECT_PARAMS.map((param) => (
+            <button
+              key={param}
+              type="button"
+              className={`chip ${state.selectParam === param ? 'active' : ''}`}
+              style={{ justifyContent: 'center', fontSize: 11, padding: '4px 6px' }}
+              onClick={() => setState((prev) => ({ ...prev, selectParam: param, oledFlash: `PARAM:${param}` }))}
+            >
+              {PARAM_SHORT_LABEL[param]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Kit Presets */}
+      <div>
+        <span className="legend">{t('Kits de prueba', 'Test kits')}</span>
+        <div className="chip-row" style={{ marginTop: 6 }}>
           {(
             [
               { id: 'techno', es: 'Techno 01', en: 'Techno 01' },
@@ -204,7 +904,7 @@ export function VolcaDrumSimulator() {
               type="button"
               className={`chip ${state.presetId === kit.id ? 'active' : ''}`}
               onClick={() => {
-                setActiveMissionId(null);
+                closeMission();
                 loadPreset(kit.id);
               }}
             >
@@ -212,63 +912,43 @@ export function VolcaDrumSimulator() {
             </button>
           ))}
         </div>
+      </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      {/* Verified Guided Missions */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
           <span className="legend">
             <Target size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-            {t('Misiones guiadas:', 'Guided missions:')}
+            {t('Misiones guiadas', 'Guided missions')}
           </span>
+          {activeMission && (
+            <button type="button" className="btn btn-sm" onClick={() => startMission(activeMission)}>
+              <RotateCcw size={12} /> {t('Reiniciar', 'Reset')}
+            </button>
+          )}
+        </div>
+        <div className="chip-row">
           {VOLCA_DRUM_MISSIONS.map((m) => (
             <button
               key={m.id}
               type="button"
-              className={`chip ${activeMissionId === m.id ? 'active' : ''}`}
+              className={`chip ${activeMission?.id === m.id ? 'active' : ''}`}
               onClick={() => startMission(m)}
             >
               <Sparkles size={12} /> {locale === 'en' ? m.titleEn : m.titleEs}
             </button>
           ))}
-          {activeMission && (
-            <button type="button" className="btn btn-sm" onClick={() => setActiveMissionId(null)}>
-              {t('Cerrar misión', 'Close mission')}
-            </button>
-          )}
         </div>
-      </div>
 
-      {/* Active Verified Mission Panel */}
-      {activeMission && missionProgress && (
-        <section className="panel-tight vd-mission-card" aria-live="polite">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <div>
-              <span className="legend" style={{ color: missionProgress.allDone ? 'var(--success)' : undefined }}>
-                {missionProgress.allDone
-                  ? t('¡Misión completada!', 'Mission complete!')
-                  : t(
-                      `Misión interactiva · ${missionProgress.completed}/${missionProgress.total} pasos verificados`,
-                      `Interactive mission · ${missionProgress.completed}/${missionProgress.total} verified steps`,
-                    )}
-              </span>
-              <p style={{ margin: '3px 0 0', fontSize: 13.5, color: 'var(--muted)' }}>
-                {locale === 'en' ? activeMission.goalEn : activeMission.goalEs}
-              </p>
-            </div>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => startMission(activeMission)}
-            >
-              <RotateCcw size={13} /> {t('Reiniciar misión', 'Reset mission')}
-            </button>
-          </div>
-          <div className="vd-mission-steps">
+        {activeMission && missionProgress && (
+          <div className="vd-mission-list" aria-live="polite">
             {activeMission.steps.map((step, idx) => {
               const done = missionProgress.checks[idx];
               const isCurrent = idx === missionProgress.firstPending;
               return (
-                <div key={step.id} className={`vd-mission-step ${done ? 'done' : isCurrent ? 'current' : ''}`}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
-                    {done ? <CheckCircle2 size={15} color="var(--success)" /> : <Circle size={15} />}
+                <div key={step.id} className={`vd-mission-item ${done ? 'done' : isCurrent ? 'current' : ''}`}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 700 }}>
+                    {done ? <CheckCircle2 size={14} color="var(--success)" /> : <Circle size={14} />}
                     <span className="mono" style={{ fontSize: 11 }}>
                       {t(`PASO ${idx + 1}`, `STEP ${idx + 1}`)} · {step.hintControl}
                     </span>
@@ -278,444 +958,15 @@ export function VolcaDrumSimulator() {
               );
             })}
           </div>
-        </section>
-      )}
-
-      {/* Korg Volca Drum Hardware Chassis */}
-      <div className="vd-chassis" aria-label="Korg Volca Drum Simulator">
-        <div className="vd-faceplate">
-          {/* LEFT HALF: Synthesis (Black Panel) */}
-          <div className="vd-left-half">
-            <div className="vd-brand-bar">
-              <div>
-                <div className="vd-model-title">KORG volca drum</div>
-                <div className="vd-model-sub">DIGITAL PERCUSSION SYNTHESIZER</div>
-              </div>
-              <button
-                type="button"
-                className="vd-hw-btn"
-                onClick={() => getEngine().triggerPartNow(currentPart, state, false)}
-                title={t('Disparar parte seleccionada', 'Trigger selected part')}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <Volume2 size={12} /> TRIG P{state.selectedPart + 1}
-                </span>
-              </button>
-            </div>
-
-            {/* Simulated OLED Screen */}
-            <div className="vd-oled" role="status" aria-label="Volca Drum OLED Display">
-              <div className="vd-oled-top">
-                <span>
-                  P{state.selectedPart + 1}:{currentPart.name}
-                </span>
-                <span>LAY {state.layerTarget}</span>
-                <span>WG:{state.waveguide.model}</span>
-                <span>{state.motionEnabled ? 'MOT:ON' : 'MOT:OFF'}</span>
-              </div>
-              <div className="vd-oled-mid">
-                <div className={`vd-oled-cell ${state.selectParam === 'SRC' ? 'active' : ''}`}>
-                  <span className="vd-oled-cell-k">SRC</span>
-                  <span className="vd-oled-cell-v">{activeLayer.src}</span>
-                </div>
-                <div className={`vd-oled-cell ${state.selectParam === 'MOD_TYPE' ? 'active' : ''}`}>
-                  <span className="vd-oled-cell-k">MOD</span>
-                  <span className="vd-oled-cell-v">{activeLayer.modType}</span>
-                </div>
-                <div className={`vd-oled-cell ${state.selectParam === 'EG_TYPE' ? 'active' : ''}`}>
-                  <span className="vd-oled-cell-k">EG</span>
-                  <span className="vd-oled-cell-v">{activeLayer.egType}</span>
-                </div>
-                <div className="vd-oled-cell">
-                  <span className="vd-oled-cell-k">{selectDisplay.label}</span>
-                  <span className="vd-oled-cell-v">{selectDisplay.valueText}</span>
-                </div>
-              </div>
-              <div className="vd-oled-foot">
-                <span>{state.oledFlash ?? `MODE: ${state.mode}`}</span>
-                <span>
-                  {state.tempo} BPM · SW {state.swing}%
-                </span>
-              </div>
-            </div>
-
-            {/* Synthesis Knobs (2 rows × 4) */}
-            <div className="vd-knob-grid">
-              <Knob
-                label={state.selectParam === 'LEVEL' ? 'LEVEL / VAL' : `VAL (${PARAM_SHORT_LABEL[state.selectParam]})`}
-                value={selectDisplay.numericValue}
-                min={selectDisplay.min}
-                max={selectDisplay.max}
-                step={1}
-                size={58}
-                accentColor="#D4844A"
-                format={() => selectDisplay.valueText}
-                onChange={(v) => setState((prev) => setSelectParamValue(prev, v))}
-              />
-              <Knob
-                label="MOD AMT"
-                value={activeLayer.modAmount}
-                min={0}
-                max={100}
-                step={1}
-                defaultValue={0}
-                size={58}
-                accentColor="#D4844A"
-                format={(v) => String(Math.round(v))}
-                onChange={(v) => setState((prev) => setLayerKnob(prev, 'modAmount', v, playheadRef.current))}
-              />
-              <Knob
-                label="MOD RATE"
-                value={activeLayer.modRate}
-                min={0}
-                max={100}
-                step={1}
-                defaultValue={50}
-                size={58}
-                accentColor="#D4844A"
-                format={(v) => String(Math.round(v))}
-                onChange={(v) => setState((prev) => setLayerKnob(prev, 'modRate', v, playheadRef.current))}
-              />
-              <div className="vd-select-box">
-                <span className="legend" style={{ fontSize: 10, color: '#a8a399' }}>
-                  SELECT / PARAM
-                </span>
-                <div className="vd-param-pills">
-                  {VOLCA_SELECT_PARAMS.map((param) => (
-                    <button
-                      key={param}
-                      type="button"
-                      className={`vd-param-pill ${state.selectParam === param ? 'active' : ''}`}
-                      onClick={() => setState((prev) => ({ ...prev, selectParam: param, oledFlash: `PARAM: ${param}` }))}
-                    >
-                      {PARAM_SHORT_LABEL[param]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <Knob
-                label="PITCH"
-                value={activeLayer.pitch}
-                min={0}
-                max={100}
-                step={1}
-                defaultValue={45}
-                size={58}
-                accentColor="#D4844A"
-                format={(v) => String(Math.round(v))}
-                onChange={(v) => setState((prev) => setLayerKnob(prev, 'pitch', v, playheadRef.current))}
-              />
-              <Knob
-                label="EG ATTACK"
-                value={activeLayer.egAttack}
-                min={0}
-                max={100}
-                step={1}
-                defaultValue={0}
-                size={58}
-                accentColor="#D4844A"
-                format={(v) => String(Math.round(v))}
-                onChange={(v) => setState((prev) => setLayerKnob(prev, 'egAttack', v, playheadRef.current))}
-              />
-              <Knob
-                label="EG RELEASE"
-                value={activeLayer.egRelease}
-                min={0}
-                max={100}
-                step={1}
-                defaultValue={35}
-                size={58}
-                accentColor="#D4844A"
-                format={(v) => String(Math.round(v))}
-                onChange={(v) => setState((prev) => setLayerKnob(prev, 'egRelease', v, playheadRef.current))}
-              />
-              <Knob
-                label="SEND → WG"
-                value={currentPart.send}
-                min={0}
-                max={100}
-                step={1}
-                defaultValue={0}
-                size={58}
-                accentColor="#D8FF3E"
-                format={(v) => `${Math.round(v)}%`}
-                onChange={(v) => setState((prev) => setPartSend(prev, v, playheadRef.current))}
-              />
-            </div>
-
-            {/* Layer & Mode Buttons */}
-            <div className="vd-btn-row">
-              <button
-                type="button"
-                className={`vd-hw-btn ${state.mode === 'EDIT_STEP' ? 'on' : ''}`}
-                onClick={() =>
-                  setState((prev) => ({
-                    ...prev,
-                    mode: prev.mode === 'EDIT_STEP' ? 'PLAY' : 'EDIT_STEP',
-                    oledFlash: prev.mode === 'EDIT_STEP' ? 'MODE: PLAY' : 'MODE: EDIT STEP',
-                  }))
-                }
-              >
-                <span className={`vd-led-dot ${state.mode === 'EDIT_STEP' ? 'lit' : ''}`} />
-                <span>EDIT / STEP</span>
-                <span className="vd-hw-btn-sub">SEQ</span>
-              </button>
-              <button
-                type="button"
-                className={`vd-hw-btn ${state.mode === 'ACT_STEP' || state.mode === 'SLICE' ? 'on' : ''}`}
-                onClick={() => setState((prev) => pressActStepButton(prev))}
-              >
-                <span className={`vd-led-dot ${state.mode === 'ACT_STEP' || state.mode === 'SLICE' ? 'lit' : ''}`} />
-                <span>ACT. STEP</span>
-                <span className="vd-hw-btn-sub">FUNC: SLICE</span>
-              </button>
-              <button
-                type="button"
-                className={`vd-hw-btn ${state.mode === 'ACCENT' ? 'on' : ''}`}
-                onClick={() => setState((prev) => cycleLayerTarget(prev))}
-              >
-                <span className={`vd-led-dot ${state.mode === 'ACCENT' ? 'lit' : 'lit-acid'}`} />
-                <span>LAYER {state.layerTarget}</span>
-                <span className="vd-hw-btn-sub">FUNC: ACCENT</span>
-              </button>
-            </div>
-          </div>
-
-          {/* RIGHT HALF: Waveguide & Global (Gold Panel) */}
-          <div className="vd-right-half">
-            {/* Global Knobs */}
-            <div className="vd-global-knobs">
-              <Knob
-                label="SWING"
-                value={state.swing}
-                min={50}
-                max={75}
-                step={1}
-                defaultValue={50}
-                size={56}
-                accentColor="#111111"
-                format={(v) => `${Math.round(v)}%`}
-                onChange={(v) => setState((prev) => ({ ...prev, swing: Math.round(v), oledFlash: `SWING: ${Math.round(v)}%` }))}
-              />
-              <Knob
-                label="TEMPO"
-                value={state.tempo}
-                min={40}
-                max={240}
-                step={1}
-                defaultValue={128}
-                size={56}
-                accentColor="#111111"
-                format={(v) => `${Math.round(v)}`}
-                onChange={(v) => setState((prev) => ({ ...prev, tempo: Math.round(v), oledFlash: `TEMPO: ${Math.round(v)} BPM` }))}
-              />
-              <Knob
-                label="VOLUME"
-                value={state.volume}
-                min={0}
-                max={100}
-                step={1}
-                defaultValue={82}
-                size={56}
-                accentColor="#111111"
-                format={(v) => `${Math.round(v)}%`}
-                onChange={(v) => setState((prev) => ({ ...prev, volume: Math.round(v), oledFlash: `VOL: ${Math.round(v)}%` }))}
-              />
-            </div>
-
-            {/* Waveguide Resonator */}
-            <div className="vd-wg-section">
-              <div className="vd-wg-header">
-                <span>WAVE GUIDE RESONATOR</span>
-                <span>{state.waveguide.model}</span>
-              </div>
-              <div className="vd-wg-triangle">
-                <Knob
-                  label="DECAY"
-                  value={state.waveguide.decay}
-                  min={0}
-                  max={100}
-                  step={1}
-                  defaultValue={50}
-                  size={58}
-                  accentColor="#D8FF3E"
-                  format={(v) => String(Math.round(v))}
-                  onChange={(v) => setState((prev) => setWaveguideParam(prev, 'decay', v, playheadRef.current))}
-                />
-                <Knob
-                  label="BODY"
-                  value={state.waveguide.body}
-                  min={0}
-                  max={100}
-                  step={1}
-                  defaultValue={55}
-                  size={58}
-                  accentColor="#D8FF3E"
-                  format={(v) => String(Math.round(v))}
-                  onChange={(v) => setState((prev) => setWaveguideParam(prev, 'body', v, playheadRef.current))}
-                />
-                <Knob
-                  label="TUNE"
-                  value={state.waveguide.tune}
-                  min={0}
-                  max={100}
-                  step={1}
-                  defaultValue={50}
-                  size={58}
-                  accentColor="#D8FF3E"
-                  format={(v) => String(Math.round(v))}
-                  onChange={(v) => setState((prev) => setWaveguideParam(prev, 'tune', v, playheadRef.current))}
-                />
-              </div>
-            </div>
-
-            {/* Transport & FUNC Controls */}
-            <div className="vd-btn-row">
-              <button
-                type="button"
-                className={`vd-hw-btn ${state.mode === 'STEP_JUMP' ? 'on' : ''}`}
-                onClick={() =>
-                  setState((prev) => ({
-                    ...prev,
-                    mode: prev.mode === 'STEP_JUMP' ? 'PLAY' : 'STEP_JUMP',
-                    oledFlash: prev.mode === 'STEP_JUMP' ? 'MODE: PLAY' : 'MODE: STEP JUMP',
-                  }))
-                }
-              >
-                <span className={`vd-led-dot ${state.mode === 'STEP_JUMP' ? 'lit' : ''}`} />
-                <span>STEP JMP</span>
-              </button>
-              <button
-                type="button"
-                className={`vd-hw-btn ${state.mode === 'MUTE' ? 'on' : ''}`}
-                onClick={() =>
-                  setState((prev) => ({
-                    ...prev,
-                    mode: prev.mode === 'MUTE' ? 'PLAY' : 'MUTE',
-                    oledFlash: prev.mode === 'MUTE' ? 'MODE: PLAY' : 'MODE: MUTE',
-                  }))
-                }
-              >
-                <span className={`vd-led-dot ${state.mode === 'MUTE' ? 'lit' : ''}`} />
-                <span>MUTE</span>
-              </button>
-              <button
-                type="button"
-                className={`vd-hw-btn ${state.playing ? 'func-on' : ''}`}
-                onClick={togglePlay}
-              >
-                {state.playing ? <Square size={12} /> : <Play size={12} />}
-                <span>{state.playing ? 'STOP' : 'PLAY'}</span>
-              </button>
-              <button
-                type="button"
-                className={`vd-hw-btn ${state.recording ? 'rec-on' : ''}`}
-                onClick={() =>
-                  setState((prev) => ({
-                    ...prev,
-                    recording: !prev.recording,
-                    oledFlash: !prev.recording ? 'MOTION REC ON' : 'MOTION REC OFF',
-                  }))
-                }
-              >
-                <span className={`vd-led-dot ${state.recording ? 'lit' : ''}`} />
-                <span>REC</span>
-              </button>
-              <button
-                type="button"
-                className={`vd-hw-btn ${state.funcLatched ? 'func-on' : ''}`}
-                aria-pressed={state.funcLatched}
-                onClick={() =>
-                  setState((prev) => ({
-                    ...prev,
-                    funcLatched: !prev.funcLatched,
-                    oledFlash: !prev.funcLatched ? 'FUNC: SELECT COMBO' : 'FUNC OFF',
-                  }))
-                }
-              >
-                <span className={`vd-led-dot ${state.funcLatched ? 'lit-acid' : ''}`} />
-                <span>FUNC</span>
-                <span className="vd-hw-btn-sub">SHIFT</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* BOTTOM CAPACITIVE RIBBON: 6 Parts + 16 Steps */}
-        <div className="vd-ribbon">
-          <div className="vd-parts-strip" role="group" aria-label={t('Partes 1 a 6', 'Parts 1 to 6')}>
-            {state.parts.map((part, idx) => (
-              <button
-                key={part.id}
-                type="button"
-                className={`vd-part-pad ${state.selectedPart === idx ? 'selected' : ''} ${part.muted ? 'muted' : ''}`}
-                onClick={() => selectAndTriggerPart(idx)}
-              >
-                <span className="vd-part-num">PART {idx + 1}</span>
-                <span className="vd-part-name">{part.name}</span>
-                <span className="vd-part-flags">
-                  <span>{part.layers[0].src}</span>
-                  {part.choke && <span>· CHK</span>}
-                  {part.muted && <span>· MUTE</span>}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          <div className="vd-steps-grid" role="group" aria-label={t('Secuenciador de 16 pasos', '16-step sequencer')}>
-            {currentPart.steps.map((step, idx) => {
-              const isPlaying = playhead === idx;
-              const isSkipped = !state.activeSteps[idx];
-              const funcLabel = FUNC_STEP_LABELS[idx];
-              const isFuncTarget = state.funcLatched && Boolean(funcLabel);
-              const meta =
-                state.mode === 'ACT_STEP'
-                  ? isSkipped
-                    ? 'SKIP'
-                    : 'ACT'
-                  : step.slice > 1
-                    ? `×${step.slice}`
-                    : step.accent
-                      ? 'ACC'
-                      : step.motion
-                        ? 'MOT'
-                        : '';
-
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  className={[
-                    'vd-step-key',
-                    idx % 4 === 0 ? 'beat-start' : '',
-                    step.active ? 'active' : '',
-                    isPlaying ? 'playing' : '',
-                    isSkipped ? 'skipped' : '',
-                    isFuncTarget ? 'func-target' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                  aria-pressed={step.active}
-                  onClick={() => onStepClick(idx)}
-                >
-                  <span className={`vd-led-dot ${isPlaying ? 'lit-acid' : step.active ? 'lit' : ''}`} />
-                  <span className="vd-step-num">{idx + 1}</span>
-                  <span className="vd-step-meta">{meta}</span>
-                  <span className="vd-step-func">{funcLabel ?? ''}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        )}
       </div>
 
-      <p className="mono" style={{ margin: 0, fontSize: 11.5, color: 'var(--muted)' }}>
+      <p className="mono" style={{ margin: 0, fontSize: 11, color: 'var(--muted)', lineHeight: 1.45 }}>
         {t(
-          'Atajos: Espacio = Play/Stop · Teclas 1–6 = Disparar/seleccionar parte · Mantén Shift o pulsa FUNC para combos (FUNC + 9 RND LAY, FUNC + 11 MODEL, FUNC + ACT. STEP = SLICE).',
-          'Shortcuts: Space = Play/Stop · Keys 1–6 = Trigger/select part · Hold Shift or click FUNC for combos (FUNC + 9 RND LAY, FUNC + 11 MODEL, FUNC + ACT. STEP = SLICE).',
+          'Arrastra cualquier perilla sobre la foto (o rueda del ratón). Pulsa teclas 1–6 para partes, la fila LED inferior o EDIT/STEP para pasos, y FUNC (o Shift) para combos.',
+          'Drag any knob directly on the photo (or mouse wheel). Click keys 1–6 for parts, the bottom LED rail or EDIT/STEP for steps, and FUNC (or Shift) for combos.',
         )}
       </p>
-    </div>
+    </aside>
   );
 }
