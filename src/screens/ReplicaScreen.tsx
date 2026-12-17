@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -231,13 +231,9 @@ function ActiveReplicaExercise({
   const { locale, t } = useI18n();
   const [userPatch, setUserPatch] = useState<SynthPatch>(() => ({ ...exercise.startPatch }));
   const [octave, setOctave] = useState(3);
-  const midiPatch = useRef(userPatch);
-  midiPatch.current = userPatch;
   const midi = useWebMidi(userPatch, exercise.id, {
     activeSections: exercise.sections,
-    onPatchParamChange: (param, value) => {
-      const next = { ...midiPatch.current, [param]: value };
-      midiPatch.current = next;
+    onPatchChange: (next) => {
       setUserPatch(next);
       synthEngine.updateLivePatch(next);
       setEvaluation(null);
@@ -468,6 +464,8 @@ function ActiveReplicaExercise({
         </div>
       )}
 
+      <div className="panel-tight"><MidiControls {...midi} /></div>
+
       <SynthPanel
         patch={userPatch}
         onChange={(next) => {
@@ -479,7 +477,6 @@ function ActiveReplicaExercise({
       />
 
       <div className="panel-tight">
-        <MidiControls {...midi} />
         <PianoKeyboard
           octave={octave}
           onOctaveChange={setOctave}

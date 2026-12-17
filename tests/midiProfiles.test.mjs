@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadCore } from './load-core.mjs';
-const { detectMidiProfile, mapControlChange, parseMidiMessage } = loadCore('midiProfiles');
+const { AKAI_BANKS, AKAI_PAD_ACTIONS, AKAI_SEQUENCE_NOTES, detectMidiProfile, getKnobPosition, mapControlChange, parseMidiMessage } = loadCore('midiProfiles');
 const akai = 'akai-mpk-mini-mk2';
 
 test('detects Akai names and falls back to generic', () => {
@@ -29,6 +29,50 @@ test('all eight knobs and DAW aliases cover their specified ranges', () => {
   assert.equal(mapControlChange('generic', 2, 64), null);
   assert.deepEqual(mapControlChange('generic', 1, 127), { param: 'lfoDepth', value: 1 });
 });
+test('the three Akai banks cover every patch parameter through both CC ranges', () => {
+  const { INIT_PATCH } = loadCore('patch');
+  const params = new Set();
+  for (const { id, knobs } of AKAI_BANKS) {
+    assert.equal(knobs.length, 8);
+    knobs.forEach((knob, i) => {
+      const cc = i + 1;
+      const low = mapControlChange(akai, cc, 0, undefined, id);
+      const high = mapControlChange(akai, cc, 127, undefined, id);
+      assert.equal(low.param, high.param);
+      assert.notEqual(low.value, high.value);
+      assert.equal(typeof low.value, typeof INIT_PATCH[low.param]);
+      assert.deepEqual(mapControlChange(akai, cc + 69, 0, undefined, id), low);
+      assert.deepEqual(mapControlChange(akai, cc + 69, 127, undefined, id), high);
+      assert.equal(mapControlChange(akai, cc, 127, [], id), null);
+      for (const ccValue of [0, 37, 64, 127]) {
+        const change = mapControlChange(akai, cc, ccValue, undefined, id);
+        const patch = { ...INIT_PATCH, [change.param]: change.value };
+        const position = getKnobPosition(knob, patch);
+        const simulatedCC = Math.round(position.value * 127 / position.max);
+        assert.deepEqual(mapControlChange(akai, cc, simulatedCC, undefined, id), change);
+      }
+      params.add(low.param);
+    });
+  }
+  assert.deepEqual(params, new Set(Object.keys(INIT_PATCH)));
+  for (const cc of [6, 75]) {
+    const attack = (value) => mapControlChange(akai, cc, value).value;
+    assert.ok(attack(1) - attack(0) < 0.001);
+    assert.ok(attack(64) > 0.09 && attack(64) < 0.11);
+    assert.equal(attack(127), 2);
+  }
+  assert.deepEqual(mapControlChange(akai, 16, 127, undefined, 'b'), { param: 'lfoDepth', value: 1 });
+  assert.equal(mapControlChange(akai, 1, 50, undefined, 'b').value, 0);
+});
+
+test('both pad banks have unique sequence notes and CC actions', () => {
+  assert.equal(AKAI_SEQUENCE_NOTES.length, 16);
+  assert.equal(new Set(AKAI_SEQUENCE_NOTES.map(({ note }) => note)).size, 16);
+  assert.equal(AKAI_PAD_ACTIONS.length, 16);
+  assert.deepEqual(AKAI_PAD_ACTIONS.slice(0, 2).map(({ direction }) => direction), [-1, 1]);
+  assert.equal(new Set(AKAI_PAD_ACTIONS.slice(2).map(({ change }) => JSON.stringify(change))).size, 14);
+});
+
 test('challenge sections block inactive mappings', () => {
   assert.equal(mapControlChange(akai, 6, 127, ['filter']), null);
   assert.equal(mapControlChange(akai, 8, 127, ['filter']), null);
@@ -38,6 +82,7 @@ test('challenge sections block inactive mappings', () => {
 });
 test('parses notes, zero velocity, CC on all channels, and 14-bit pitch bend', () => {
   for (let channel = 0; channel < 16; channel++) {
+    assert.deepEqual(parseMidiMessage([0xc0 + channel, 2]), { type: 'programChange', channel, program: 2 });
     assert.deepEqual(parseMidiMessage([0xb0 + channel, 74, 127]), { type: 'controlChange', channel, controller: 74, value: 127 });
     assert.equal(parseMidiMessage([0x90 + channel, 60, 100]).type, 'noteOn');
     assert.equal(parseMidiMessage([0x90 + channel, 60, 0]).type, 'noteOff');
@@ -78,4 +123,29 @@ test('input listener delivers CC and releases shared notes on disconnect and cle
   assert.deepEqual(notesOn, [60, 60, 67]);
   assert.deepEqual(notesOff, [60, 67]);
   assert.equal(b.onmidimessage, null);
+});
+
+test('consumed pad notes reach the sequencer without starting or releasing synth voices', () => {
+  const { listenToMidiInputs } = loadCore('../audio/useWebMidi');
+  const input = { name: 'MPK Mini Mk2', state: 'connected', onmidimessage: null };
+  const access = { inputs: new Map([['input', input]]), addEventListener() {}, removeEventListener() {} };
+  const notesOn = [], notesOff = [], steps = [];
+  const cleanup = listenToMidiInputs(access, () => {}, (...args) => notesOn.push(args), (note) => notesOff.push(note), (message) => {
+    if (message.type !== 'noteOn') return false;
+    const step = AKAI_SEQUENCE_NOTES.findIndex(({ note, channel }) => note === message.note && channel === message.channel);
+    if (step === -1) return false;
+    steps.push(step);
+    return true;
+  });
+  const send = (data) => input.onmidimessage({ data: new Uint8Array(data) });
+  send([0x90, 36, 90]);
+  send([0x99, 36, 127]);
+  send([0x89, 36, 0]);
+  send([0x99, 51, 127]);
+  send([0x99, 51, 0]);
+  send([0x80, 36, 0]);
+  cleanup();
+  assert.deepEqual(steps, [0, 15]);
+  assert.deepEqual(notesOn, [[36, 90]]);
+  assert.deepEqual(notesOff, [36]);
 });

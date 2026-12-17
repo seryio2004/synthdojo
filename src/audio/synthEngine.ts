@@ -126,7 +126,7 @@ class SynthEngine {
     this.delayWet.gain.setTargetAtTime(patch.delayMix, now, 0.02);
   }
 
-  public noteOn(midi: number, patch: SynthPatch, source: NoteSource = 'keyboard') {
+  public noteOn(midi: number, patch: SynthPatch, source: NoteSource = 'keyboard', velocity = 1) {
     const ctx = this.ensureContext();
     this.applyGlobalFx(patch);
     this.noteOff(midi, 0.02, source);
@@ -203,8 +203,19 @@ class SynthEngine {
     subGain.connect(filter);
 
     filter.connect(ampGain);
-    ampGain.connect(this.driveNode!);
+    const velocityGain = velocity < 1 ? ctx.createGain() : undefined;
+    if (velocityGain) {
+      velocityGain.gain.value = velocity;
+      ampGain.connect(velocityGain);
+      velocityGain.connect(this.driveNode!);
+    } else {
+      ampGain.connect(this.driveNode!);
+    }
 
+    osc1.onended = () => {
+      ampGain.disconnect();
+      velocityGain?.disconnect();
+    };
     osc1.start(now);
     osc2.start(now);
     subOsc.start(now);
@@ -295,6 +306,13 @@ class SynthEngine {
       v.lfo.frequency.setTargetAtTime(patch.lfoRate, now, 0.02);
       if (v.patch.lfoTarget !== patch.lfoTarget) this.connectLfo(v, patch);
       this.updateLfoDepth(v, patch, now);
+      if (v.patch.osc1Octave !== patch.osc1Octave || v.patch.osc2Semi !== patch.osc2Semi) {
+        const bend = v.source === 'midi' || v.source === 'midi-simulator' ? this.midiPitchBend : 0;
+        const base = v.midi + patch.osc1Octave * 12 + bend;
+        v.osc1.frequency.setTargetAtTime(midiToFreq(base), now, 0.01);
+        v.osc2.frequency.setTargetAtTime(midiToFreq(base + patch.osc2Semi), now, 0.01);
+        v.subOsc.frequency.setTargetAtTime(midiToFreq(base - 12), now, 0.01);
+      }
       v.patch = patch;
     });
   }

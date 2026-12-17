@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Play, Square } from 'lucide-react';
 import { synthEngine } from '../audio/synthEngine';
 import { useI18n } from '../core/i18n';
@@ -22,9 +22,20 @@ function makeSteps(pattern: (typeof PATTERNS)[number]): Step[] {
   }));
 }
 
-export function StepSequencer({ patch }: { patch: SynthPatch }) {
+export function initialSteps() {
+  return makeSteps(PATTERNS[0]);
+}
+
+export function toggleStep(steps: Step[], index: number) {
+  return steps.map((step, i) => i === index ? { ...step, enabled: !step.enabled } : step);
+}
+
+export function StepSequencer({ patch, steps, setSteps }: {
+  patch: SynthPatch;
+  steps: Step[];
+  setSteps: Dispatch<SetStateAction<Step[]>>;
+}) {
   const { t } = useI18n();
-  const [steps, setSteps] = useState(() => makeSteps(PATTERNS[0]));
   const [bpm, setBpm] = useState(120);
   const [playhead, setPlayhead] = useState<number | null>(null);
   const live = useRef({ steps, bpm, patch });
@@ -115,7 +126,7 @@ export function StepSequencer({ patch }: { patch: SynthPatch }) {
             <div key={index} role="group" aria-label={label}
               className={`sunken sequencer-step ${index === playhead ? 'sequencer-playing' : ''}`}>
               <button type="button" className={`chip ${step.enabled ? 'active' : ''}`} aria-pressed={step.enabled}
-                aria-label={label} onClick={() => editStep(index, { enabled: !step.enabled })}>
+                aria-label={label} onClick={() => setSteps((previous) => toggleStep(previous, index))}>
                 {index + 1}
               </button>
               <select className="sunken lab-field" value={step.note} aria-label={`${label} · ${t('Nota', 'Note')}`}

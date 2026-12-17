@@ -6,9 +6,10 @@ import { MidiControls } from '../components/MidiControls';
 import { Oscilloscope } from '../components/Oscilloscope';
 import { PatchLibrary } from '../components/PatchLibrary';
 import { PianoKeyboard } from '../components/PianoKeyboard';
-import { StepSequencer } from '../components/StepSequencer';
+import { initialSteps, StepSequencer, toggleStep } from '../components/StepSequencer';
 import { SynthPanel } from '../components/SynthPanel';
 import { useI18n } from '../core/i18n';
+import { AKAI_SEQUENCE_NOTES, type PadNote } from '../core/midiProfiles';
 import { INIT_PATCH, PRESETS, type SynthPatch, type WaveType } from '../core/patch';
 
 const DEMO_CHORD = [
@@ -16,6 +17,21 @@ const DEMO_CHORD = [
   { midi: 55, startSec: 0.5, durationSec: 0.45 },
   { midi: 60, startSec: 1.0, durationSec: 0.7 },
 ];
+
+const PAD_NOTES_KEY = 'synthdojo.akaiPadNotes';
+
+function loadPadNotes(): PadNote[] {
+  try {
+    const saved: PadNote[] | null = JSON.parse(localStorage.getItem(PAD_NOTES_KEY) ?? 'null');
+    if (Array.isArray(saved) && saved.length === AKAI_SEQUENCE_NOTES.length && saved.every((pad) =>
+      pad && Number.isInteger(pad.note) && pad.note >= 0 && pad.note <= 127 &&
+      Number.isInteger(pad.channel) && pad.channel >= 0 && pad.channel <= 15
+    ) && new Set(saved.map(({ note, channel }) => channel * 128 + note)).size === saved.length) return saved;
+  } catch {
+    // The default mapping also works when storage is disabled.
+  }
+  return AKAI_SEQUENCE_NOTES;
+}
 
 const WAVES: WaveType[] = ['sine', 'triangle', 'sawtooth', 'square'];
 
@@ -55,8 +71,11 @@ export function LabScreen({
 }) {
   const { locale, t } = useI18n();
   const [octave, setOctave] = useState(3);
-  const midiPatch = useRef(patch);
-  midiPatch.current = patch;
+  const [steps, setSteps] = useState(initialSteps);
+  const [padSequencer, setPadSequencer] = useState(false);
+  const [padNotes, setPadNotes] = useState(loadPadNotes);
+  const [learningStep, setLearningStep] = useState<number | null>(null);
+  const learnedNotes = useRef<PadNote[] | null>(null);
   const [activePresetId, setActivePresetId] = useState<string>('custom');
 
   const updatePatch = (next: SynthPatch) => {
@@ -65,10 +84,38 @@ export function LabScreen({
     synthEngine.updateLivePatch(next);
   };
 
+  const togglePadStep = (index: number) => setSteps((previous) => toggleStep(previous, index));
+  const stopLearning = () => {
+    learnedNotes.current = null;
+    setLearningStep(null);
+  };
   const midi = useWebMidi(patch, undefined, {
-    onPatchParamChange: (param, value) => {
-      midiPatch.current = { ...midiPatch.current, [param]: value };
-      updatePatch(midiPatch.current);
+    onPatchChange: updatePatch,
+    onPadControl: padSequencer ? togglePadStep : undefined,
+    onPadNote: ({ note, channel }, simulated) => {
+      const matches = (pad: PadNote) => pad.note === note && pad.channel === channel;
+      const draft = learnedNotes.current;
+      if (draft && !simulated) {
+        if (draft.some(matches)) return true;
+        draft.push({ note, channel });
+        if (draft.length === AKAI_SEQUENCE_NOTES.length) {
+          setPadNotes(draft);
+          try {
+            localStorage.setItem(PAD_NOTES_KEY, JSON.stringify(draft));
+          } catch {
+            // The mapping remains available for the current Lab session.
+          }
+          stopLearning();
+        } else {
+          setLearningStep(draft.length);
+        }
+        return true;
+      }
+      if (!padSequencer) return false;
+      const index = padNotes.findIndex(matches);
+      if (index < 0) return false;
+      togglePadStep(index);
+      return true;
     },
   });
 
@@ -162,12 +209,41 @@ export function LabScreen({
 
       <PatchLibrary patch={patch} activeId={activePresetId} onLoad={loadPreset} />
 
+      <div className="panel-tight">
+        <MidiControls {...midi} padNotes={padNotes} padSequencer={padSequencer} />
+      </div>
+
       <SynthPanel patch={patch} onChange={updatePatch} />
 
-      <StepSequencer patch={patch} />
+      <div className="panel-tight lab-controls">
+        <div className="lab-control-row">
+          <button type="button" className={`chip ${padSequencer ? 'active' : ''}`} aria-pressed={padSequencer}
+            onClick={() => { stopLearning(); setPadSequencer(!padSequencer); }}>
+            {t('Pads → secuenciador', 'Pads → sequencer')}
+          </button>
+          {padSequencer && learningStep === null && (
+            <button type="button" className="btn btn-sm" disabled={midi.devices.length === 0} onClick={() => {
+              learnedNotes.current = [];
+              setLearningStep(0);
+            }}>{t('Aprender pads MIDI', 'Learn MIDI pads')}</button>
+          )}
+          {learningStep !== null && (
+            <button type="button" className="btn btn-sm" onClick={stopLearning}>{t('Cancelar', 'Cancel')}</button>
+          )}
+        </div>
+        {learningStep !== null ? (
+          <small role="status">{t('Con CC, Prog Change y Note Repeat apagados, pulsa', 'With CC, Prog Change, and Note Repeat off, press')} Pad {learningStep % 8 + 1} · {t('Banco', 'Bank')} {learningStep < 8 ? 'A' : 'B'}</small>
+        ) : padSequencer && (
+          <small>{t(
+            'Banco A: pasos 1–8. Banco B: pasos 9–16. Si tus pads usan otra asignación, conecta el Akai y pulsa Aprender pads MIDI. Si el teclado comparte notas con los pads, asigna un canal distinto a los pads en el editor.',
+            'Bank A: steps 1–8. Bank B: steps 9–16. If your pads use a different assignment, connect the Akai and select Learn MIDI pads. If the keys share notes with the pads, put the pads on a different channel in the editor.',
+          )}</small>
+        )}
+      </div>
+
+      <StepSequencer patch={patch} steps={steps} setSteps={setSteps} />
 
       <div className="panel-tight">
-        <MidiControls {...midi} />
         <PianoKeyboard
           octave={octave}
           onOctaveChange={setOctave}

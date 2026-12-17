@@ -1,14 +1,26 @@
 import { useId, useState } from 'react';
-import { AKAI_KNOBS, MIDI_PROFILES, type MidiProfileId } from '../core/midiProfiles';
+import { AKAI_BANKS, AKAI_PAD_ACTIONS, AKAI_PAD_CC, AKAI_SEQUENCE_NOTES, getKnobPosition, MIDI_PROFILES, type MidiProfileId, type PadNote } from '../core/midiProfiles';
 import type { useWebMidi } from '../audio/useWebMidi';
 import { useI18n } from '../core/i18n';
+import { filterLabel, lfoTargetLabel, waveLabel } from '../core/patch';
 
-export function MidiControls({ status, devices, connect, profile, setProfile, lastMessage, simulate }: ReturnType<typeof useWebMidi>) {
-  const { t } = useI18n();
+type Props = ReturnType<typeof useWebMidi> & {
+  padNotes?: readonly PadNote[];
+  padSequencer?: boolean;
+};
+
+const PAD_BANKS = ['A', 'B'] as const;
+
+export function MidiControls({
+  status, devices, connect, profile, setProfile, bank, setBank, lastMessage, simulate, patch, activeSections,
+  padNotes = AKAI_SEQUENCE_NOTES, padSequencer,
+}: Props) {
+  const { locale, t } = useI18n();
   const id = useId();
-  const [ccValue, setCcValue] = useState(64);
+  const [padMode, setPadMode] = useState<'notes' | 'cc'>('notes');
   const messageLabel = !lastMessage ? t('Sin mensajes todavía', 'No messages yet')
     : lastMessage.type === 'controlChange' ? `CC ${lastMessage.controller} · ${lastMessage.value}`
+    : lastMessage.type === 'programChange' ? `Program Change · ${lastMessage.program}`
     : lastMessage.type === 'pitchBend' ? `Pitch Bend · ${(lastMessage.value * 2).toFixed(2)}`
     : `${lastMessage.type === 'noteOn' ? 'Note On' : 'Note Off'} · ${lastMessage.note} · ${lastMessage.velocity}`;
   const messages = {
@@ -20,9 +32,22 @@ export function MidiControls({ status, devices, connect, profile, setProfile, la
     unavailable: t('Web MIDI no está disponible en este navegador.', 'Web MIDI is unavailable in this browser.'),
     denied: t('No se pudo acceder a MIDI.', 'MIDI access could not be obtained.'),
   };
+  const selectedBank = AKAI_BANKS.find((item) => item.id === bank) ?? AKAI_BANKS[0];
+
+  const padLabel = (index: number) => {
+    if (padSequencer) return `${t('Paso', 'Step')} ${index + 1}`;
+    if (padMode === 'notes') return `${t('Nota MIDI', 'MIDI note')} ${padNotes[index].note}`;
+    const action = AKAI_PAD_ACTIONS[index];
+    if (action.type === 'bank') return action.direction < 0
+      ? t('Banco anterior', 'Previous bank') : t('Banco siguiente', 'Next bank');
+    const { change } = action;
+    const value = change.param === 'filterType' ? filterLabel(change.value, locale)
+      : change.param === 'lfoTarget' ? lfoTargetLabel(change.value, locale) : waveLabel(change.value, locale);
+    return `${action.label} · ${value}`;
+  };
 
   return (
-    <div style={{ marginBottom: 12, display: 'grid', gap: 10 }}>
+    <div className="lab-controls">
       <div className="lab-control-row">
         <label htmlFor={`${id}-profile`}>{t('Perfil MIDI', 'MIDI profile')}</label>
         <select id={`${id}-profile`} className="btn btn-sm" value={profile}
@@ -30,43 +55,115 @@ export function MidiControls({ status, devices, connect, profile, setProfile, la
           {MIDI_PROFILES.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
         <button type="button" className="btn btn-sm" onClick={() => setProfile(null)}>{t('Autodetectar', 'Auto detect')}</button>
-      {(status === 'idle' || status === 'denied') && (
-        <button type="button" className="btn btn-sm" onClick={connect}>
-          {status === 'denied' ? t('Reintentar MIDI', 'Retry MIDI') : t('Activar MIDI', 'Enable MIDI')}
-        </button>
-      )}
-      {messages[status] && <small role="status">{messages[status]}</small>}
+        {(status === 'idle' || status === 'denied') && (
+          <button type="button" className="btn btn-sm" onClick={connect}>
+            {status === 'denied' ? t('Reintentar MIDI', 'Retry MIDI') : t('Activar MIDI', 'Enable MIDI')}
+          </button>
+        )}
+        {messages[status] && <small role="status">{messages[status]}</small>}
       </div>
-      <small role="status" aria-live="polite">{t('Último MIDI', 'Last MIDI')}: {messageLabel}</small>
-      {profile === 'akai-mpk-mini-mk2' && <details>
-        <summary>Akai MPK Mini Mk2 · {t('Guía K1–K8', 'K1–K8 guide')}</summary>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))', gap: 8, marginTop: 10 }}>
-          {AKAI_KNOBS.map((knob, index) => <div key={knob.param} className="sunken" style={{ padding: 8 }}>
-            <strong>K{index + 1} · {knob.label}</strong><br />
-            <small>CC {index + 1} / {index + 70} · {knob.min}–{knob.max} {knob.unit}</small>
-          </div>)}
+      <small>{t('Último MIDI', 'Last MIDI')}: {messageLabel}</small>
+      {profile === 'akai-mpk-mini-mk2' && <>
+        <div className="chip-row" role="group" aria-label={t('Banco de perillas', 'Knob bank')}>
+          {AKAI_BANKS.map((item) => (
+            <button type="button" key={item.id} className={`chip ${item.id === bank ? 'active' : ''}`}
+              aria-pressed={item.id === bank} onClick={() => setBank(item.id)}>
+              {item.id.toUpperCase()} · {t(item.es, item.en)}
+            </button>
+          ))}
         </div>
-        <p style={{ fontSize: 13 }}>{t('Programa 1: CC 1–8. Preset DAW: CC 70–77. Pitch Bend: ±2 semitonos. Mod (CC1) comparte Cutoff con K1; en Genérico controla LFO Depth. En los retos solo cambian los módulos activos.', 'Program 1: CC 1–8. DAW preset: CC 70–77. Pitch Bend: ±2 semitones. Mod (CC1) shares Cutoff with K1; Generic maps it to LFO Depth. Challenges only change active modules.')}</p>
-      </details>}
-      <details>
-        <summary>{t('Simular Akai Mk2', 'Simulate Akai Mk2')}</summary>
-        <p style={{ fontSize: 13 }}>{t('Sin USB ni permisos MIDI. Selecciona Akai para probar los mandos. Pulsa los pads y mueve K1 mientras suenan.', 'No USB or MIDI permissions needed. Select Akai to test the knobs. Hold a pad and move K1 while it plays.')}</p>
-        <div className="lab-control-row">
-          {[60, 67].map((note, index) => <button key={note} type="button" className="btn btn-sm"
-            onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); simulate([0x99, note, 100]); }}
-            onPointerUp={() => simulate([0x89, note, 0])}
-            onPointerCancel={() => simulate([0x89, note, 0])}
-            onLostPointerCapture={() => simulate([0x89, note, 0])}
-            onKeyDown={(event) => { if (!event.repeat && (event.key === ' ' || event.key === 'Enter')) { event.preventDefault(); simulate([0x99, note, 100]); } }}
-            onKeyUp={(event) => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); simulate([0x89, note, 0]); } }}
-            onBlur={() => simulate([0x89, note, 0])}>
-            Pad {index + 1} · {note === 60 ? 'C4' : 'G4'}
-          </button>)}
-          <label htmlFor={`${id}-cc`}>K1 · Cutoff · CC1 ({ccValue})</label>
-          <input id={`${id}-cc`} type="range" min={0} max={127} value={ccValue}
-            onChange={(event) => { const value = Number(event.target.value); setCcValue(value); simulate([0xb0, 1, value]); }} />
+        <div className="midi-knob-grid">
+          {selectedBank.knobs.map((knob, index) => {
+            const key = `${bank}-${index}`;
+            const controlId = `${id}-${key}`;
+            const slider = getKnobPosition(knob, patch);
+            const disabled = activeSections && !activeSections.includes(knob.section);
+            return (
+              <div key={key} className="sunken midi-knob">
+                <label htmlFor={controlId}>K{index + 1} · {knob.label}</label>
+                <small>{disabled ? t('Módulo inactivo', 'Inactive module') : `CC ${index + 1} / ${index + 70}`}</small>
+                <input id={controlId} type="range" min={0} max={slider.max} value={slider.value} disabled={disabled}
+                  onChange={(event) => simulate([0xb0, index + 70, Math.round(Number(event.target.value) * 127 / slider.max)])} />
+              </div>
+            );
+          })}
         </div>
-      </details>
+        <details>
+          <summary>{t('Tutorial del Akai MPK Mini II', 'Akai MPK Mini II tutorial')}</summary>
+          <ol className="midi-tutorial">
+            <li>{t(
+              'Conecta el Akai por USB, pulsa Activar MIDI y prueba una tecla. Usa el joystick horizontal para variar la afinación hasta dos semitonos.',
+              'Connect the Akai via USB, click Enable MIDI, and play a key. Move the joystick horizontally to bend pitch by up to two semitones.',
+            )}</li>
+            <li>{t(
+              'Selecciona un banco de perillas arriba y gira K1–K8. Se aceptan CC 1–8 y CC 70–77. Si el joystick vertical y K1 comparten CC1, asigna CC16 al joystick en el editor para controlar LFO Depth por separado.',
+              'Select a knob bank above and turn K1–K8. Both CC 1–8 and CC 70–77 work. If the vertical joystick and K1 share CC1, assign CC16 to the joystick in the editor to control LFO Depth separately.',
+            )}</li>
+            <li>{t(
+              'Con CC y Prog Change apagados los pads tocan notas. Usa Bank A/B para acceder a los otros ocho pads. Octave, Arp, Tap Tempo, Full Level, Note Repeat y Prog Select se manejan en el Akai.',
+              'With CC and Prog Change off, the pads play notes. Use Bank A/B to access the other eight pads. Octave, Arp, Tap Tempo, Full Level, Note Repeat, and Prog Select are handled by the Akai.',
+            )}</li>
+            {padSequencer !== undefined && <li>{t(
+              'Para editar el patrón, activa Pads → secuenciador en el Laboratorio. Pulsa los pads A y B para activar o silenciar pasos. Usa Aprender pads MIDI si tu programa usa otras notas.',
+              'To edit the pattern, enable Pads → sequencer in the Lab. Press pads in banks A and B to enable or mute steps. Use Learn MIDI pads if your program uses different notes.',
+            )}</li>}
+            <li>{t(
+              'Para usar los pads como mandos, asigna CC 20–27 al banco A y CC 28–35 al B, en modo momentáneo. Activa CC en el Akai y consulta las acciones en el simulador. También puedes asignar Program Change 0, 1 y 2 para abrir los bancos de perillas A, B y C.',
+              'To use the pads as controls, assign CC 20–27 to bank A and CC 28–35 to B, in momentary mode. Enable CC on the Akai and see the actions in the simulator. You can also assign Program Change 0, 1, and 2 to open knob banks A, B, and C.',
+            )}</li>
+          </ol>
+          <a href="https://cdn.inmusicbrands.com/akai/mpk-mini-mk2/MPK_mini_MKII_Editor_-_User_Guide_-_v1.0.pdf" target="_blank" rel="noreferrer">
+            {t('Manual del editor de Akai', 'Akai editor manual')}
+          </a>
+        </details>
+        <details>
+          <summary>{t('Simular los pads A/B', 'Simulate A/B pads')}</summary>
+          <div className="lab-control-row midi-pad-mode">
+            <label htmlFor={`${id}-pad-mode`}>{t('Modo de pads', 'Pad mode')}</label>
+            <select id={`${id}-pad-mode`} className="btn btn-sm" value={padMode}
+              onChange={(event) => setPadMode(event.target.value === 'cc' ? 'cc' : 'notes')}>
+              <option value="notes">{t('Notas', 'Notes')}</option>
+              <option value="cc">CC</option>
+            </select>
+          </div>
+          {PAD_BANKS.map((padBank, bankIndex) => (
+            <fieldset key={padBank} className="midi-pad-bank">
+              <legend>{t('Banco de pads', 'Pad bank')} {padBank}</legend>
+              <div className="midi-knob-grid">
+                {padNotes.slice(bankIndex * 8, bankIndex * 8 + 8).map(({ note, channel }, index) => {
+                  const pad = bankIndex * 8 + index;
+                  const send = (pressed: boolean) => simulate(padMode === 'cc'
+                    ? [0xb0 | channel, AKAI_PAD_CC + pad, pressed ? 127 : 0]
+                    : [(pressed ? 0x90 : 0x80) | channel, note, pressed ? 100 : 0]);
+                  return (
+                    <button key={pad} type="button" className="btn btn-sm midi-pad"
+                      onPointerDown={(event) => {
+                        if (event.button !== 0) return;
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        send(true);
+                      }}
+                      onLostPointerCapture={() => send(false)}
+                      onKeyDown={(event) => {
+                        if (event.key !== ' ' && event.key !== 'Enter') return;
+                        event.preventDefault();
+                        if (!event.repeat) send(true);
+                      }}
+                      onKeyUp={(event) => {
+                        if (event.key !== ' ' && event.key !== 'Enter') return;
+                        event.preventDefault();
+                        send(false);
+                      }}
+                      onBlur={() => send(false)}>
+                      <strong>Pad {index + 1}</strong>
+                      <small>{padLabel(pad)}</small>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ))}
+        </details>
+      </>}
     </div>
   );
 }

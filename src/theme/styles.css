@@ -855,6 +855,52 @@ button.panel-tight:hover {
   padding: 8px;
 }
 
+.midi-knob-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+}
+
+.midi-knob {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 8px;
+  font-size: 13px;
+}
+
+.midi-knob input {
+  width: 100%;
+  margin: 0;
+}
+
+.midi-tutorial {
+  padding-inline-start: 22px;
+}
+
+.midi-tutorial li + li {
+  margin-top: 6px;
+}
+
+.midi-pad-mode {
+  margin: 8px 0;
+}
+
+.midi-pad-bank {
+  min-width: 0;
+  margin: 8px 0 0;
+  border: 1px solid var(--line);
+}
+
+.midi-pad {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  text-align: left;
+  white-space: normal;
+  touch-action: none;
+}
+
 .sequencer-steps {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(62px, 1fr));

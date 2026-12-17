@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SynthPatch } from '../core/patch';
-import { detectMidiProfile, mapControlChange, parseMidiMessage, type MidiMessage, type MidiPatchParam, type MidiProfileId } from '../core/midiProfiles';
+import {
+  AKAI_BANKS, AKAI_PAD_ACTIONS, AKAI_PAD_CC, detectMidiProfile, mapControlChange, parseMidiMessage,
+  type AkaiBank, type MidiMessage, type MidiPatchChange, type MidiProfileId, type PadNote,
+} from '../core/midiProfiles';
 import type { PatchSection } from '../core/scoring';
 import { synthEngine } from './synthEngine';
 
@@ -11,9 +14,9 @@ let sharedAccess: MIDIAccess | null = null;
 export function listenToMidiInputs(
   access: MIDIAccess,
   onDevices: (devices: string[]) => void,
-  noteOn: (note: number) => void,
+  noteOn: (note: number, velocity: number) => void,
   noteOff: (note: number) => void,
-  onMessage?: (message: MidiMessage, device: string) => void,
+  onMessage?: (message: MidiMessage, device: string) => boolean | void,
 ) {
   const inputs = new Map<MIDIInput, Set<number>>();
   const counts = new Map<number, number>();
@@ -52,16 +55,17 @@ export function listenToMidiInputs(
       input.onmidimessage = ({ data }) => {
         const message = data && parseMidiMessage(data);
         if (!message) return;
-        onMessage?.(message, input.name || input.manufacturer || input.id);
+        const handled = onMessage?.(message, input.name || input.manufacturer || input.id);
         if (message.type !== 'noteOn' && message.type !== 'noteOff') return;
         const { note, channel } = message;
         const key = channel * 128 + note;
         if (message.type === 'noteOn') {
+          if (handled === true) return;
           if (!held.has(key)) {
             held.add(key);
             counts.set(note, (counts.get(note) ?? 0) + 1);
           }
-          noteOn(note);
+          noteOn(note, message.velocity);
         } else {
           release(held, key);
         }
@@ -80,8 +84,9 @@ export function listenToMidiInputs(
 }
 
 export function useWebMidi(patch: SynthPatch, scope?: string, options: {
-  onPatchParamChange?: (param: MidiPatchParam, value: number) => void;
-  onControlChange?: (controller: number, value: number) => void;
+  onPatchChange?: (patch: SynthPatch) => void;
+  onPadNote?: (note: PadNote, simulated: boolean) => boolean;
+  onPadControl?: (pad: number) => void;
   activeSections?: readonly PatchSection[];
 } = {}) {
   const supported = typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function';
@@ -91,26 +96,56 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
   const [profileOverride, setProfile] = useState<MidiProfileId | null>(null);
   const profile: MidiProfileId = profileOverride ?? (devices.length ? (devices.some((name) => detectMidiProfile(name) === 'akai-mpk-mini-mk2') ? 'akai-mpk-mini-mk2' : 'generic') : 'akai-mpk-mini-mk2');
   const [lastMessage, setLastMessage] = useState<MidiMessage | null>(null);
-  const liveOptions = useRef(options);
-  const liveProfile = useRef(profileOverride);
-  liveOptions.current = options;
-  liveProfile.current = profileOverride;
+  const [bank, setBankState] = useState<AkaiBank>('a');
+  const liveBank = useRef(bank);
+  const setBank = (next: AkaiBank) => {
+    liveBank.current = next;
+    setBankState(next);
+  };
+  const live = useRef({ options, profileOverride });
+  live.current = { options, profileOverride };
   const livePatch = useRef(patch);
-  const handleMessage = (message: MidiMessage, device: string) => {
+  livePatch.current = patch;
+
+  const handleMessage = (message: MidiMessage, device: string, simulated = false) => {
     setLastMessage(message);
+    const { options: current, profileOverride: override } = live.current;
+    const sourceProfile = simulated ? 'akai-mpk-mini-mk2' : override ?? detectMidiProfile(device);
+    const isAkai = sourceProfile === 'akai-mpk-mini-mk2';
+    const apply = ({ param, value }: MidiPatchChange) => {
+      livePatch.current = { ...livePatch.current, [param]: value };
+      current.onPatchChange?.(livePatch.current);
+    };
+
+    if (message.type === 'noteOn' && isAkai) {
+      return current.onPadNote?.(message, simulated);
+    }
+    if (message.type === 'programChange' && isAkai) {
+      const selected = AKAI_BANKS[message.program];
+      if (selected) setBank(selected.id);
+    }
     if (message.type === 'controlChange') {
-      liveOptions.current.onControlChange?.(message.controller, message.value);
-      const mapped = mapControlChange(liveProfile.current ?? detectMidiProfile(device), message.controller, message.value, liveOptions.current.activeSections);
-      if (mapped) liveOptions.current.onPatchParamChange?.(mapped.param, mapped.value);
-    } else if (message.type === 'pitchBend' && (!liveOptions.current.activeSections || liveOptions.current.activeSections.includes('osc'))) {
+      const pad = message.controller - AKAI_PAD_CC;
+      const action = isAkai ? AKAI_PAD_ACTIONS[pad] : undefined;
+      if (action) {
+        if (message.value < 64) return;
+        if (current.onPadControl) {
+          current.onPadControl(pad);
+        } else if (action.type === 'bank') {
+          const index = AKAI_BANKS.findIndex((item) => item.id === liveBank.current);
+          setBank(AKAI_BANKS[(index + action.direction + AKAI_BANKS.length) % AKAI_BANKS.length].id);
+        } else if (!current.activeSections || current.activeSections.includes(action.section)) {
+          apply(action.change);
+        }
+        return;
+      }
+      const mapped = mapControlChange(sourceProfile, message.controller, message.value, current.activeSections, liveBank.current);
+      if (mapped) apply(mapped);
+    } else if (message.type === 'pitchBend' && (!current.activeSections || current.activeSections.includes('osc'))) {
       synthEngine.setMidiPitchBend(message.value * 2);
     }
   };
   const requestId = useRef(0);
-
-  useEffect(() => {
-    livePatch.current = patch;
-  }, [patch]);
 
   useEffect(() => () => {
     synthEngine.allNotesOff('midi-simulator');
@@ -124,7 +159,7 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
         setDevices(names);
         synthEngine.setMidiPitchBend(0);
       },
-      (note) => synthEngine.noteOn(note, livePatch.current, 'midi'),
+      (note, velocity) => synthEngine.noteOn(note, livePatch.current, 'midi', velocity / 127),
       (note) => synthEngine.noteOff(note, livePatch.current.release, 'midi'),
       handleMessage,
     ) : undefined;
@@ -153,9 +188,9 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
   const simulate = (data: number[]) => {
     const message = parseMidiMessage(data);
     if (!message) return;
-    handleMessage(message, 'Akai MPK Mini Mk2 (simulado)');
-    if (message.type === 'noteOn') synthEngine.noteOn(message.note, livePatch.current, 'midi-simulator');
+    const handled = handleMessage(message, 'Akai MPK Mini Mk2', true);
+    if (message.type === 'noteOn' && !handled) synthEngine.noteOn(message.note, livePatch.current, 'midi-simulator', message.velocity / 127);
     if (message.type === 'noteOff') synthEngine.noteOff(message.note, livePatch.current.release, 'midi-simulator');
   };
-  return { status, devices, connect, profile, setProfile, lastMessage, simulate };
+  return { status, devices, connect, profile, setProfile, bank, setBank, lastMessage, simulate, patch, activeSections: options.activeSections };
 }
