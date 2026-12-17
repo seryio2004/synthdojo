@@ -78,6 +78,22 @@ export const AKAI_BANKS = [
 ] as const;
 export type AkaiBank = typeof AKAI_BANKS[number]['id'];
 
+export const AKAI_KNOB_PROGRAMS = {
+  '1': [1, 2, 3, 4, 5, 6, 7, 8],
+  '2': [20, 21, 22, 23, 16, 17, 18, 19],
+  '3': [20, 21, 22, 23, 24, 25, 26, 27],
+  '4': [20, 21, 22, 23, 24, 25, 26, 27],
+} as const;
+export type AkaiKnobProgram = keyof typeof AKAI_KNOB_PROGRAMS;
+export const AKAI_KNOB_ALIAS_CC = 70;
+
+export function normalizeAkaiKnobController(program: AkaiKnobProgram, controller: number, channel: number): number {
+  // Factory knobs use MIDI channel 1, while pads in Programs 2–4 use channel 10.
+  const controllers: readonly number[] = AKAI_KNOB_PROGRAMS[program];
+  const index = controllers.indexOf(controller);
+  return channel === 0 && index >= 0 ? AKAI_KNOB_ALIAS_CC + index : controller;
+}
+
 export const AKAI_PAD_CC = 20;
 export const AKAI_PAD_ACTIONS = [
   { type: 'bank', direction: -1 },
@@ -97,7 +113,8 @@ export function detectMidiProfile(name: string): MidiProfileId {
 export function mapControlChange(
   profile: MidiProfileId, cc: number, value: number, sections?: readonly PatchSection[], bank: AkaiBank = 'a',
 ): MidiPatchChange | null {
-  const index = cc >= 70 && cc <= 77 ? cc - 70 : cc - 1;
+  const aliasIndex = cc - AKAI_KNOB_ALIAS_CC;
+  const index = aliasIndex >= 0 && aliasIndex < 8 ? aliasIndex : cc - 1;
   const knob = profile === 'generic' ? (cc === 1 ? depth : undefined)
     : cc === 16 ? depth : AKAI_BANKS.find((item) => item.id === bank)?.knobs[index];
   if (!knob || (sections && !sections.includes(knob.section))) return null;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadCore } from './load-core.mjs';
-const { AKAI_BANKS, AKAI_PAD_ACTIONS, AKAI_SEQUENCE_NOTES, detectMidiProfile, getKnobPosition, mapControlChange, parseMidiMessage } = loadCore('midiProfiles');
+const { AKAI_BANKS, AKAI_PAD_ACTIONS, AKAI_SEQUENCE_NOTES, detectMidiProfile, getKnobPosition, mapControlChange, normalizeAkaiKnobController, parseMidiMessage } = loadCore('midiProfiles');
 const akai = 'akai-mpk-mini-mk2';
 
 test('detects Akai names and falls back to generic', () => {
@@ -29,6 +29,33 @@ test('all eight knobs and DAW aliases cover their specified ranges', () => {
   assert.equal(mapControlChange('generic', 2, 64), null);
   assert.deepEqual(mapControlChange('generic', 1, 127), { param: 'lfoDepth', value: 1 });
 });
+test('factory knob messages map by program without consuming pad CCs on channel 10', () => {
+  const factoryControllers = {
+    '1': [1, 2, 3, 4, 5, 6, 7, 8],
+    '2': [20, 21, 22, 23, 16, 17, 18, 19],
+    '3': [20, 21, 22, 23, 24, 25, 26, 27],
+    '4': [20, 21, 22, 23, 24, 25, 26, 27],
+  };
+  for (const [program, controllers] of Object.entries(factoryControllers)) {
+    for (const [index, cc] of controllers.entries()) {
+      const knob = parseMidiMessage(Uint8Array.of(0xb0, cc, 37));
+      const mappedCC = normalizeAkaiKnobController(program, knob.controller, knob.channel);
+      assert.equal(mappedCC, 70 + index);
+      for (const { id } of AKAI_BANKS) {
+        assert.deepEqual(mapControlChange(akai, mappedCC, knob.value, undefined, id),
+          mapControlChange(akai, index + 1, knob.value, undefined, id));
+      }
+    }
+    for (const cc of [20, 23, 27, 35]) {
+      const pad = parseMidiMessage(Uint8Array.of(0xb9, cc, 127));
+      assert.equal(normalizeAkaiKnobController(program, pad.controller, pad.channel), cc);
+    }
+    assert.equal(normalizeAkaiKnobController(program, 74, 0), 74);
+  }
+  assert.equal(normalizeAkaiKnobController('1', 20, 0), 20);
+  assert.equal(normalizeAkaiKnobController('3', 16, 0), 16);
+});
+
 test('the three Akai banks cover every patch parameter through both CC ranges', () => {
   const { INIT_PATCH } = loadCore('patch');
   const params = new Set();

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SynthPatch } from '../core/patch';
 import {
-  AKAI_BANKS, AKAI_PAD_ACTIONS, AKAI_PAD_CC, detectMidiProfile, mapControlChange, parseMidiMessage,
-  type AkaiBank, type MidiMessage, type MidiPatchChange, type MidiProfileId, type PadNote,
+  AKAI_BANKS, AKAI_PAD_ACTIONS, AKAI_PAD_CC, detectMidiProfile, mapControlChange, normalizeAkaiKnobController, parseMidiMessage,
+  type AkaiBank, type AkaiKnobProgram, type MidiMessage, type MidiPatchChange, type MidiProfileId, type PadNote,
 } from '../core/midiProfiles';
 import type { PatchSection } from '../core/scoring';
 import { synthEngine } from './synthEngine';
@@ -10,6 +10,7 @@ import { synthEngine } from './synthEngine';
 type Connection = 'idle' | 'connecting' | 'ready' | 'unavailable' | 'denied';
 
 let sharedAccess: MIDIAccess | null = null;
+let sharedAkaiKnobProgram: AkaiKnobProgram = '1';
 
 export function listenToMidiInputs(
   access: MIDIAccess,
@@ -95,6 +96,11 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
   const [devices, setDevices] = useState<string[]>([]);
   const [profileOverride, setProfile] = useState<MidiProfileId | null>(null);
   const profile: MidiProfileId = profileOverride ?? (devices.length ? (devices.some((name) => detectMidiProfile(name) === 'akai-mpk-mini-mk2') ? 'akai-mpk-mini-mk2' : 'generic') : 'akai-mpk-mini-mk2');
+  const [akaiKnobProgram, setAkaiKnobProgramState] = useState(sharedAkaiKnobProgram);
+  const setAkaiKnobProgram = (program: AkaiKnobProgram) => {
+    sharedAkaiKnobProgram = program;
+    setAkaiKnobProgramState(program);
+  };
   const [lastMessage, setLastMessage] = useState<MidiMessage | null>(null);
   const [bank, setBankState] = useState<AkaiBank>('a');
   const liveBank = useRef(bank);
@@ -125,7 +131,10 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
       if (selected) setBank(selected.id);
     }
     if (message.type === 'controlChange') {
-      const pad = message.controller - AKAI_PAD_CC;
+      const controller = isAkai && !simulated
+        ? normalizeAkaiKnobController(sharedAkaiKnobProgram, message.controller, message.channel)
+        : message.controller;
+      const pad = controller - AKAI_PAD_CC;
       const action = isAkai ? AKAI_PAD_ACTIONS[pad] : undefined;
       if (action) {
         if (message.value < 64) return;
@@ -139,7 +148,7 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
         }
         return;
       }
-      const mapped = mapControlChange(sourceProfile, message.controller, message.value, current.activeSections, liveBank.current);
+      const mapped = mapControlChange(sourceProfile, controller, message.value, current.activeSections, liveBank.current);
       if (mapped) apply(mapped);
     } else if (message.type === 'pitchBend' && (!current.activeSections || current.activeSections.includes('osc'))) {
       synthEngine.setMidiPitchBend(message.value * 2);
@@ -192,5 +201,5 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
     if (message.type === 'noteOn' && !handled) synthEngine.noteOn(message.note, livePatch.current, 'midi-simulator', message.velocity / 127);
     if (message.type === 'noteOff') synthEngine.noteOff(message.note, livePatch.current.release, 'midi-simulator');
   };
-  return { status, devices, connect, profile, setProfile, bank, setBank, lastMessage, simulate, patch, activeSections: options.activeSections };
+  return { status, devices, connect, profile, setProfile, akaiKnobProgram, setAkaiKnobProgram, bank, setBank, lastMessage, simulate, patch, activeSections: options.activeSections };
 }
