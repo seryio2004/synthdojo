@@ -30,14 +30,15 @@ export function toggleStep(steps: Step[], index: number) {
   return steps.map((step, i) => i === index ? { ...step, enabled: !step.enabled } : step);
 }
 
-export function StepSequencer({ patch, steps, setSteps }: {
+export function StepSequencer({ patch, steps, setSteps, playhead, setPlayhead }: {
   patch: SynthPatch;
   steps: Step[];
   setSteps: Dispatch<SetStateAction<Step[]>>;
+  playhead: number | null;
+  setPlayhead: (index: number | null) => void;
 }) {
   const { t } = useI18n();
   const [bpm, setBpm] = useState(120);
-  const [playhead, setPlayhead] = useState<number | null>(null);
   const live = useRef({ steps, bpm, patch });
   const timers = useRef<{ step?: number; gate?: number; heldNote?: number }>({});
 

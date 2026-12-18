@@ -47,6 +47,7 @@ export function PianoKeyboard({
   const { t } = useI18n();
   const [activeNotes, setActiveNotes] = useState<Set<number>>(new Set());
   const activeRef = useRef<Set<number>>(new Set());
+  const computerNotes = useRef(new Map<string, number>());
 
   const triggerOn = (midi: number) => {
     if (activeRef.current.has(midi)) return;
@@ -82,15 +83,18 @@ export function PianoKeyboard({
       }
       const offset = keyMap.get(lower);
       if (offset !== undefined) {
-        triggerOn((octave + 1) * 12 + offset);
+        const note = (octave + 1) * 12 + offset;
+        computerNotes.current.set(e.code || lower, note);
+        triggerOn(note);
       }
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      const offset = keyMap.get(e.key.toLowerCase());
-      if (offset !== undefined) {
-        triggerOff((octave + 1) * 12 + offset);
-      }
+      const key = e.code || e.key.toLowerCase();
+      const note = computerNotes.current.get(key);
+      if (note === undefined) return;
+      computerNotes.current.delete(key);
+      triggerOff(note);
     };
 
     window.addEventListener('keydown', onKeyDown);

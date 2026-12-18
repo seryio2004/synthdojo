@@ -8,6 +8,7 @@ import { PatchLibrary } from '../components/PatchLibrary';
 import { PianoKeyboard } from '../components/PianoKeyboard';
 import { initialSteps, StepSequencer, toggleStep } from '../components/StepSequencer';
 import { SynthPanel } from '../components/SynthPanel';
+import { AkaiMpkMiniSimulator, type AkaiPadBank, type AkaiPadMode } from '../components/simulators/AkaiMpkMiniSimulator';
 import { useI18n } from '../core/i18n';
 import { AKAI_SEQUENCE_NOTES, type PadNote } from '../core/midiProfiles';
 import { INIT_PATCH, PRESETS, type SynthPatch, type WaveType } from '../core/patch';
@@ -72,8 +73,11 @@ export function LabScreen({
   const { locale, t } = useI18n();
   const [octave, setOctave] = useState(3);
   const [steps, setSteps] = useState(initialSteps);
+  const [playhead, setPlayhead] = useState<number | null>(null);
   const [padSequencer, setPadSequencer] = useState(false);
   const [padNotes, setPadNotes] = useState(loadPadNotes);
+  const [padBank, setPadBank] = useState<AkaiPadBank>('A');
+  const [padMode, setPadMode] = useState<AkaiPadMode>('notes');
   const [learningStep, setLearningStep] = useState<number | null>(null);
   const learnedNotes = useRef<PadNote[] | null>(null);
   const [activePresetId, setActivePresetId] = useState<string>('custom');
@@ -88,6 +92,10 @@ export function LabScreen({
   const stopLearning = () => {
     learnedNotes.current = null;
     setLearningStep(null);
+  };
+  const togglePadSequencer = () => {
+    stopLearning();
+    setPadSequencer((enabled) => !enabled);
   };
   const midi = useWebMidi(patch, undefined, {
     onPatchChange: updatePatch,
@@ -210,15 +218,35 @@ export function LabScreen({
       <PatchLibrary patch={patch} activeId={activePresetId} onLoad={loadPreset} />
 
       <div className="panel-tight">
-        <MidiControls {...midi} padNotes={padNotes} padSequencer={padSequencer} />
+        <MidiControls
+          {...midi}
+          padSequencer={padSequencer}
+          akaiViewer={(
+            <AkaiMpkMiniSimulator
+              imageUrl="./synths/akai-mpk-mini-mk2.jpg"
+              patch={patch}
+              knobBank={midi.bank}
+              padBank={padBank}
+              onPadBankChange={setPadBank}
+              padMode={padMode}
+              onPadModeChange={setPadMode}
+              padNotes={padNotes}
+              steps={steps}
+              padSequencer={padSequencer}
+              playhead={playhead}
+              octave={octave}
+              onOctaveChange={setOctave}
+              simulate={midi.simulate}
+              simulateKeys={midi.simulateKeys}
+            />
+          )}
+        />
       </div>
-
-      <SynthPanel patch={patch} onChange={updatePatch} />
 
       <div className="panel-tight lab-controls">
         <div className="lab-control-row">
           <button type="button" className={`chip ${padSequencer ? 'active' : ''}`} aria-pressed={padSequencer}
-            onClick={() => { stopLearning(); setPadSequencer(!padSequencer); }}>
+            onClick={togglePadSequencer}>
             {t('Pads → secuenciador', 'Pads → sequencer')}
           </button>
           {padSequencer && learningStep === null && (
@@ -241,7 +269,9 @@ export function LabScreen({
         )}
       </div>
 
-      <StepSequencer patch={patch} steps={steps} setSteps={setSteps} />
+      <SynthPanel patch={patch} onChange={updatePatch} />
+
+      <StepSequencer patch={patch} steps={steps} setSteps={setSteps} playhead={playhead} setPlayhead={setPlayhead} />
 
       <div className="panel-tight">
         <PianoKeyboard

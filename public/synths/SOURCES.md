@@ -1,8 +1,6 @@
 # Fotos de los sintetizadores
 
-Fotos de producto descargadas de los fabricantes el 15 de diciembre de 2026.
-Se conservan encuadre y resolución originales; los archivos se codifican como PNG.
-Las coordenadas de los hotspots corresponden a estos archivos sin recortar.
+La tabla documenta las fuentes y las dimensiones de las fotos de producto. Las coordenadas de los controles corresponden a los archivos que muestra la aplicación.
 
 | Archivo | Resolución | Fuente de la foto | Página del fabricante |
 | --- | --- | --- | --- |
@@ -14,6 +12,7 @@ Las coordenadas de los hotspots corresponden a estos archivos sin recortar.
 | behringer-crave.png | 2000 × 1145 | https://www.behringer.com/en/products/0718-AAJ (Image_BE_0718-AAJ_CRAVE_Top_XL.png) | https://www.behringer.com/en/products/0718-AAJ |
 | novation-circuit-tracks.png | 2086 × 1828 | https://cdn11.bigcommerce.com/s-itgb7ssiy1/products/236/images/978/Circuit-Tracks-Straight-Top-2400-2400__37882.1754573547.386.513.png?c=1 (render oficial 2400×2400 recortado) | https://novationmusic.com/products/circuit-tracks |
 | korg-electribe.png | 1200 × 700 | https://cdn.korg.com/us/products/upload/6e85f20de5e11ede90b39fc89baad6c8.png | https://www.korg.com/us/products/dj/electribe/ |
+| akai-mpk-mini-mk2.jpg | 1000 × 570 | https://img.audiofanzine.com/images/u/product/normal/akai-professional-mpk-mini-mkii-204206.jpg — foto de producto de Audiofanzine (original 1200×750), recortada a 1052×600 y optimizada en JPEG q82 | https://www.akaipro.com/discover/mpk/ |
 
 ## Referencias de controles y atajos
 
@@ -25,5 +24,7 @@ Las coordenadas de los hotspots corresponden a estos archivos sin recortar.
 - OP-1 Field (guía oficial, firmware 1.7.0): https://teenage.engineering/guides/op-1
 - Behringer Crave (Quick Start Guide y SynthTribe): https://www.behringer.com/en/products/0718-AAJ
 - Novation Circuit Tracks (guía de usuario): https://userguides.novationmusic.com/hc/en-gb/sections/25494476168082-Circuit-Tracks-User-Guide
+- Akai MPK Mini MKII (manual de usuario y del editor): https://cdn.inmusicbrands.com/akai/mpk-mini-mk2/MPK_mini_-_User_Guide_-_v1.0.pdf · https://cdn.inmusicbrands.com/akai/mpk-mini-mk2/MPK_mini_MKII_Editor_-_User_Guide_-_v1.0.pdf
+- Foto del Akai MPK Mini MKII: Audiofanzine (https://www.audiofanzine.com/), ficha de producto del Akai Professional MPK Mini MKII
 
 Las demos son ejemplos de síntesis Web Audio, no grabaciones ni emulaciones exactas.

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { AKAI_BANKS, AKAI_KNOB_ALIAS_CC, AKAI_KNOB_PROGRAMS, AKAI_PAD_ACTIONS, AKAI_PAD_CC, AKAI_SEQUENCE_NOTES, getKnobPosition, MIDI_PROFILES, type AkaiKnobProgram, type MidiProfileId, type PadNote } from '../core/midiProfiles';
 import type { useWebMidi } from '../audio/useWebMidi';
 import { useI18n } from '../core/i18n';
@@ -7,13 +7,14 @@ import { filterLabel, lfoTargetLabel, waveLabel } from '../core/patch';
 type Props = ReturnType<typeof useWebMidi> & {
   padNotes?: readonly PadNote[];
   padSequencer?: boolean;
+  akaiViewer?: ReactNode;
 };
 
 const PAD_BANKS = ['A', 'B'] as const;
 
 export function MidiControls({
   status, devices, connect, profile, setProfile, akaiKnobProgram, setAkaiKnobProgram, bank, setBank, lastMessage, simulate, patch, activeSections,
-  padNotes = AKAI_SEQUENCE_NOTES, padSequencer,
+  padNotes = AKAI_SEQUENCE_NOTES, padSequencer, akaiViewer,
 }: Props) {
   const { locale, t } = useI18n();
   const id = useId();
@@ -79,7 +80,7 @@ export function MidiControls({
             </button>
           ))}
         </div>
-        <div className="midi-knob-grid">
+        {akaiViewer ?? <div className="midi-knob-grid">
           {selectedBank.knobs.map((knob, index) => {
             const key = `${bank}-${index}`;
             const controlId = `${id}-${key}`;
@@ -94,10 +95,14 @@ export function MidiControls({
               </div>
             );
           })}
-        </div>
+        </div>}
         <details>
           <summary>{t('Tutorial del Akai MPK Mini II', 'Akai MPK Mini II tutorial')}</summary>
           <ol className="midi-tutorial">
+            {akaiViewer && <li>{t(
+              'Toca las teclas o los pads del visor sin conectar un controlador. Los nombres de K1–K8 siguen el banco de perillas y los de los pads muestran sus notas, acciones o pasos del secuenciador.',
+              'Play the viewer’s keys or pads without connecting a controller. K1–K8 follow the knob bank, and the pads show their notes, actions, or sequencer steps.',
+            )}</li>}
             <li>{t(
               'Conecta el Akai por USB, pulsa Activar MIDI y prueba una tecla. Usa el joystick horizontal para variar la afinación hasta dos semitonos.',
               'Connect the Akai via USB, click Enable MIDI, and play a key. Move the joystick horizontally to bend pitch by up to two semitones.',
@@ -123,7 +128,7 @@ export function MidiControls({
             {t('Manual del editor de Akai', 'Akai editor manual')}
           </a>
         </details>
-        <details>
+        {!akaiViewer && <details>
           <summary>{t('Simular los pads A/B', 'Simulate A/B pads')}</summary>
           <div className="lab-control-row midi-pad-mode">
             <label htmlFor={`${id}-pad-mode`}>{t('Modo de pads', 'Pad mode')}</label>
@@ -169,7 +174,7 @@ export function MidiControls({
               </div>
             </fieldset>
           ))}
-        </details>
+        </details>}
       </>}
     </div>
   );

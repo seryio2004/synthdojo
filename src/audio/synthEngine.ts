@@ -23,7 +23,11 @@ function makeDriveCurve(amount: number): Float32Array<ArrayBuffer> {
   return curve;
 }
 
-type NoteSource = 'keyboard' | 'sequencer' | 'midi' | 'midi-simulator';
+type NoteSource = 'keyboard' | 'sequencer' | 'midi' | 'midi-simulator' | 'midi-simulator-keys';
+
+function respondsToMidiPitchBend(source: NoteSource) {
+  return source === 'midi' || source === 'midi-simulator' || source === 'midi-simulator-keys';
+}
 
 type ActiveVoice = {
   osc1: OscillatorNode;
@@ -103,7 +107,7 @@ class SynthEngine {
     this.midiPitchBend = semitones;
     if (!this.ctx) return;
     this.voices.forEach((v) => {
-      if (v.source !== 'midi' && v.source !== 'midi-simulator') return;
+      if (!respondsToMidiPitchBend(v.source)) return;
       const base = v.midi + v.patch.osc1Octave * 12 + semitones;
       v.osc1.frequency.setTargetAtTime(midiToFreq(base), this.ctx!.currentTime, 0.01);
       v.osc2.frequency.setTargetAtTime(midiToFreq(base + v.patch.osc2Semi), this.ctx!.currentTime, 0.01);
@@ -307,7 +311,7 @@ class SynthEngine {
       if (v.patch.lfoTarget !== patch.lfoTarget) this.connectLfo(v, patch);
       this.updateLfoDepth(v, patch, now);
       if (v.patch.osc1Octave !== patch.osc1Octave || v.patch.osc2Semi !== patch.osc2Semi) {
-        const bend = v.source === 'midi' || v.source === 'midi-simulator' ? this.midiPitchBend : 0;
+        const bend = respondsToMidiPitchBend(v.source) ? this.midiPitchBend : 0;
         const base = v.midi + patch.osc1Octave * 12 + bend;
         v.osc1.frequency.setTargetAtTime(midiToFreq(base), now, 0.01);
         v.osc2.frequency.setTargetAtTime(midiToFreq(base + patch.osc2Semi), now, 0.01);

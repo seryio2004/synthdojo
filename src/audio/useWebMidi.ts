@@ -158,6 +158,7 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
 
   useEffect(() => () => {
     synthEngine.allNotesOff('midi-simulator');
+    synthEngine.allNotesOff('midi-simulator-keys');
     requestId.current += 1;
   }, []);
 
@@ -175,6 +176,7 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
     return () => {
       synthEngine.allNotesOff('midi');
       synthEngine.allNotesOff('midi-simulator');
+      synthEngine.allNotesOff('midi-simulator-keys');
       synthEngine.setMidiPitchBend(0);
       unlisten?.();
     };
@@ -201,5 +203,15 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
     if (message.type === 'noteOn' && !handled) synthEngine.noteOn(message.note, livePatch.current, 'midi-simulator', message.velocity / 127);
     if (message.type === 'noteOff') synthEngine.noteOff(message.note, livePatch.current.release, 'midi-simulator');
   };
-  return { status, devices, connect, profile, setProfile, akaiKnobProgram, setAkaiKnobProgram, bank, setBank, lastMessage, simulate, patch, activeSections: options.activeSections };
+  const simulateKeys = (data: number[]) => {
+    const message = parseMidiMessage(data);
+    if (message?.type === 'noteOn') {
+      setLastMessage(message);
+      synthEngine.noteOn(message.note, livePatch.current, 'midi-simulator-keys', message.velocity / 127);
+    } else if (message?.type === 'noteOff') {
+      setLastMessage(message);
+      synthEngine.noteOff(message.note, livePatch.current.release, 'midi-simulator-keys');
+    }
+  };
+  return { status, devices, connect, profile, setProfile, akaiKnobProgram, setAkaiKnobProgram, bank, setBank, lastMessage, simulate, simulateKeys, patch, activeSections: options.activeSections };
 }
