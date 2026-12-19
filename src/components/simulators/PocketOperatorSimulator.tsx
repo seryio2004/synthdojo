@@ -3,6 +3,7 @@ import { CheckCircle2, Circle, Mic, Play, RotateCcw, Square, Target } from 'luci
 import { PocketOperatorEngine, type PoEngineCallbacks } from '../../audio/pocketOperatorEngine';
 import { useI18n } from '../../core/i18n';
 import { PoMidiPort } from './PoMidiPort';
+import { PoRealLcd } from './PoRealLcd';
 import {
   PO_BPM_PRESETS,
   PO_FX_NAMES,
@@ -592,7 +593,7 @@ export function PocketOperatorBench({ imageUrl, ctrl }: { imageUrl: string; ctrl
         <img src={imageUrl} alt={`Teenage Engineering ${model.code} ${model.name}`} draggable={false} />
         <div className="po-overlay">
           <span className="machine-camera">LIVE SIM</span>
-          <PoLcd s={s} playhead={playhead} flashes={flashes.current} recording={recording} className="po-lcd" />
+          <PoRealLcd s={s} playhead={playhead} recording={recording} imageUrl={imageUrl} className="po-lcd" />
 
           {/* Fila superior */}
           <PoButton x={COL_X[0]} y={ROW_Y[0]} color={color} label="SOUND" tip={t('SOUND + tecla = elegir sonido', 'SOUND + key = choose sound')} held={s.mode === 'SOUND'} onShort={() => actions.mode('SOUND')} />
