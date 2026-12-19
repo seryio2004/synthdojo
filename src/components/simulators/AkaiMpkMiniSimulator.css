@@ -750,26 +750,6 @@
   letter-spacing: 0.04em;
 }
 
-.akai-bank-arrow {
-  padding: 1px 8px;
-  border: 1px solid #3a3c40;
-  border-radius: 4px;
-  background: #1a1b1e;
-  color: #e9e7e1;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.akai-bank-arrow:hover:not(:disabled) {
-  border-color: #d8ff3e;
-  color: #d8ff3e;
-}
-
-.akai-bank-arrow:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
 .akai-cells {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

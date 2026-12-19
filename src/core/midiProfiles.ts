@@ -53,30 +53,73 @@ const choices = [
   choiceKnob('lfoTarget', 'LFO Target', 'modulation', ['cutoff', 'pitch', 'amp']),
 ];
 
+const filterType = choices[2];
+const lfoTarget = choices[3];
+
+/**
+ * Knob pages: each page gives K1–K8 a set of parameters. The top row (K1–K4) and the bottom row (K5–K8)
+ * each hold one synth module, so a page reads like the panel. Page n is also PROG n on the Akai.
+ */
 export const AKAI_BANKS = [
-  { id: 'a', es: 'Filtro y modulación', en: 'Filter and modulation', knobs: [
+  { id: 'a', es: 'Filtro y envolvente', en: 'Filter and envelope', knobs: [
     cutoff, resonance,
     numericKnob('filterEnvAmount', 'Filter Env', 'filter', 0, 8000),
-    numericKnob('lfoRate', 'LFO Rate', 'modulation', 0.1, 14),
-    depth,
+    filterType,
     numericKnob('attack', 'Attack', 'envelope', 0.005, 2, 'log'),
-    numericKnob('release', 'Release', 'envelope', 0.02, 3),
-    drive,
-  ] },
-  { id: 'b', es: 'Afinación y envolvente', en: 'Tuning and envelope', knobs: [
-    numericKnob('osc1Octave', 'OSC 1 Octave', 'osc', -2, 2, 'integer'),
-    numericKnob('osc2Mix', 'OSC 2 Mix', 'osc', 0, 1),
-    numericKnob('osc2Detune', 'Detune', 'osc', -50, 50, 'integer'),
-    numericKnob('osc2Semi', 'Semitones', 'osc', -12, 12, 'integer'),
-    numericKnob('subLevel', 'Sub −1 Oct', 'osc', 0, 1),
     numericKnob('decay', 'Decay', 'envelope', 0.02, 2.5, 'log'),
     numericKnob('sustain', 'Sustain', 'envelope', 0, 1),
-    delay,
+    numericKnob('release', 'Release', 'envelope', 0.02, 3),
   ] },
-  { id: 'c', es: 'Formas de onda y FX', en: 'Waveforms and FX', knobs: [
-    ...choices, cutoff, resonance, drive, delay,
+  { id: 'b', es: 'Osciladores', en: 'Oscillators', knobs: [
+    choices[0],
+    numericKnob('osc1Octave', 'OSC 1 Octave', 'osc', -2, 2, 'integer'),
+    choices[1],
+    numericKnob('osc2Mix', 'OSC 2 Mix', 'osc', 0, 1),
+    numericKnob('osc2Semi', 'Semitones', 'osc', -12, 12, 'integer'),
+    numericKnob('osc2Detune', 'Detune', 'osc', -50, 50, 'integer'),
+    numericKnob('subLevel', 'Sub −1 Oct', 'osc', 0, 1),
+    cutoff,
+  ] },
+  { id: 'c', es: 'LFO y efectos', en: 'LFO and effects', knobs: [
+    numericKnob('lfoRate', 'LFO Rate', 'modulation', 0.1, 14),
+    depth,
+    lfoTarget,
+    numericKnob('filterEnvAmount', 'Filter Env', 'filter', 0, 8000),
+    drive, delay, resonance, cutoff,
   ] },
 ] as const;
+
+const KNOB_CAPTIONS: Record<string, [es: string, en: string]> = {
+  filterCutoff: ['Corte', 'Cutoff'],
+  filterResonance: ['Resonancia', 'Resonance'],
+  filterEnvAmount: ['Env. filtro', 'Filter env'],
+  lfoRate: ['Vel. LFO', 'LFO rate'],
+  lfoDepth: ['Prof. LFO', 'LFO depth'],
+  attack: ['Ataque', 'Attack'],
+  release: ['Release', 'Release'],
+  drive: ['Drive', 'Drive'],
+  osc1Octave: ['Octava OSC 1', 'OSC 1 oct'],
+  osc2Mix: ['Mezcla OSC 2', 'OSC 2 mix'],
+  osc2Detune: ['Detune', 'Detune'],
+  osc2Semi: ['Semitonos', 'Semitones'],
+  subLevel: ['Sub', 'Sub'],
+  decay: ['Decay', 'Decay'],
+  sustain: ['Sustain', 'Sustain'],
+  delayMix: ['Delay', 'Delay'],
+  osc1Wave: ['Onda OSC 1', 'OSC 1 wave'],
+  osc2Wave: ['Onda OSC 2', 'OSC 2 wave'],
+  filterType: ['Tipo filtro', 'Filter type'],
+  lfoTarget: ['Destino LFO', 'LFO target'],
+};
+
+/** Short on-screen name of what a knob controls. */
+export function knobCaption(knob: NumericKnob | ChoiceKnob, locale: 'es' | 'en'): string {
+  const param = 'choices' in knob ? knob.choices[0]?.param : knob.param;
+  const entry = param ? KNOB_CAPTIONS[param] : undefined;
+  if (!entry) return knob.label;
+  return locale === 'en' ? entry[1] : entry[0];
+}
+
 export type AkaiBank = typeof AKAI_BANKS[number]['id'];
 
 export const AKAI_KNOB_PROGRAMS = {

@@ -12,9 +12,13 @@ test('detects Akai names and falls back to generic', () => {
 test('all eight knobs and DAW aliases cover their specified ranges', () => {
   const expected = [
     ['filterCutoff', 60, 14000], ['filterResonance', 0.5, 18], ['filterEnvAmount', 0, 8000],
-    ['lfoRate', 0.1, 14], ['lfoDepth', 0, 1], ['attack', 0.005, 2], ['release', 0.02, 3], ['drive', 0, 1],
+    null, ['attack', 0.005, 2], ['decay', 0.02, 2.5], ['sustain', 0, 1], ['release', 0.02, 3],
   ];
-  expected.forEach(([param, min, max], i) => {
+  assert.deepEqual(mapControlChange(akai, 4, 0), { param: 'filterType', value: 'lowpass' });
+  assert.deepEqual(mapControlChange(akai, 73, 127), { param: 'filterType', value: 'bandpass' });
+  expected.forEach((range, i) => {
+    if (!range) return;
+    const [param, min, max] = range;
     for (const cc of [i + 1, i + 70]) {
       assert.deepEqual(mapControlChange(akai, cc, 0), { param, value: min });
       assert.deepEqual(mapControlChange(akai, cc, 127), { param, value: max });
@@ -57,11 +61,13 @@ test('factory knob messages map by program without consuming pad CCs on channel 
   assert.equal(normalizeAkaiKnobController('3', 16, 0), 16);
 });
 
-test('the three Akai banks cover every patch parameter through both CC ranges', () => {
+test('the three Akai knob pages cover every patch parameter through both CC ranges', () => {
   const { INIT_PATCH } = loadCore('patch');
   const params = new Set();
   for (const { id, knobs } of AKAI_BANKS) {
     assert.equal(knobs.length, 8);
+    const pageParams = knobs.map((knob) => ('choices' in knob ? knob.choices[0].param : knob.param));
+    assert.equal(new Set(pageParams).size, 8, `page ${id} repeats a parameter`);
     knobs.forEach((knob, i) => {
       const cc = i + 1;
       const low = mapControlChange(akai, cc, 0, undefined, id);
@@ -83,14 +89,15 @@ test('the three Akai banks cover every patch parameter through both CC ranges', 
     });
   }
   assert.deepEqual(params, new Set(Object.keys(INIT_PATCH)));
-  for (const cc of [6, 75]) {
+  for (const cc of [5, 74]) {
     const attack = (value) => mapControlChange(akai, cc, value).value;
     assert.ok(attack(1) - attack(0) < 0.001);
     assert.ok(attack(64) > 0.09 && attack(64) < 0.11);
     assert.equal(attack(127), 2);
   }
   assert.deepEqual(mapControlChange(akai, 16, 127, undefined, 'b'), { param: 'lfoDepth', value: 1 });
-  assert.equal(mapControlChange(akai, 1, 50, undefined, 'b').value, 0);
+  assert.equal(mapControlChange(akai, 2, 50, undefined, 'b').value, 0);
+  assert.equal(mapControlChange(akai, 1, 127, undefined, 'b').param, 'osc1Wave');
 });
 
 test('both pad banks have unique sequence notes and CC actions', () => {
@@ -104,9 +111,11 @@ test('both pad banks have unique sequence notes and CC actions', () => {
 test('challenge sections block inactive mappings', () => {
   assert.equal(mapControlChange(akai, 6, 127, ['filter']), null);
   assert.equal(mapControlChange(akai, 8, 127, ['filter']), null);
-  assert.equal(mapControlChange(akai, 4, 127, ['filter']), null);
+  assert.equal(mapControlChange(akai, 5, 127, ['filter']), null);
+  assert.equal(mapControlChange(akai, 4, 127, ['filter']).param, 'filterType');
   assert.equal(mapControlChange(akai, 1, 127, ['filter']).value, 14000);
-  assert.equal(mapControlChange(akai, 77, 127, ['fx']).value, 1);
+  assert.equal(mapControlChange(akai, 77, 127, ['fx']), null);
+  assert.equal(mapControlChange(akai, 74, 127, ['fx'], 'c').value, 1);
 });
 test('parses notes, zero velocity, CC on all channels, and 14-bit pitch bend', () => {
   for (let channel = 0; channel < 16; channel++) {

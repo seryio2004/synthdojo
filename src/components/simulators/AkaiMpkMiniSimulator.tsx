@@ -15,6 +15,7 @@ import {
   AKAI_PAD_CC,
   AKAI_SEQUENCE_NOTES,
   getKnobPosition,
+  knobCaption,
   mapControlChange,
   type AkaiBank,
   type PadNote,
@@ -52,10 +53,8 @@ export type AkaiMpkMiniSimulatorProps = {
   /** URL of the local Akai MPK Mini MKII top-panel photo. */
   imageUrl: string;
   patch: SynthPatch;
-  /** Lab knob bank whose 8 parameters are mapped onto the 8 physical knobs. */
+  /** Lab knob page whose 8 parameters are mapped onto the 8 physical knobs. */
   knobBank: AkaiBank;
-  /** Changes the knob bank (PROG SELECT + pad, and the ◀ ▶ arrows of the display). */
-  onKnobBankChange?: (bank: AkaiBank) => void;
   padBank: AkaiPadBank;
   onPadBankChange: (bank: AkaiPadBank) => void;
   padMode: AkaiPadMode;
@@ -238,36 +237,6 @@ function padChoiceValue(param: string, value: string, locale: Locale): string {
 }
 
 /* Short knob names for the panel label and the display. */
-const KNOB_CAPTIONS: Record<string, [es: string, en: string]> = {
-  filterCutoff: ['Corte', 'Cutoff'],
-  filterResonance: ['Resonancia', 'Resonance'],
-  filterEnvAmount: ['Env. filtro', 'Filter env'],
-  lfoRate: ['Vel. LFO', 'LFO rate'],
-  lfoDepth: ['Prof. LFO', 'LFO depth'],
-  attack: ['Ataque', 'Attack'],
-  release: ['Release', 'Release'],
-  drive: ['Drive', 'Drive'],
-  osc1Octave: ['Octava OSC 1', 'OSC 1 oct'],
-  osc2Mix: ['Mezcla OSC 2', 'OSC 2 mix'],
-  osc2Detune: ['Detune', 'Detune'],
-  osc2Semi: ['Semitonos', 'Semitones'],
-  subLevel: ['Sub', 'Sub'],
-  decay: ['Decay', 'Decay'],
-  sustain: ['Sustain', 'Sustain'],
-  delayMix: ['Delay', 'Delay'],
-  osc1Wave: ['Onda OSC 1', 'OSC 1 wave'],
-  osc2Wave: ['Onda OSC 2', 'OSC 2 wave'],
-  filterType: ['Tipo filtro', 'Filter type'],
-  lfoTarget: ['Destino LFO', 'LFO target'],
-};
-
-function knobCaption(knob: AkaiKnobDef, locale: Locale): string {
-  const param = 'choices' in knob ? knob.choices[0]?.param : knob.param;
-  const entry = param ? KNOB_CAPTIONS[param] : undefined;
-  if (!entry) return knob.label;
-  return locale === 'en' ? entry[1] : entry[0];
-}
-
 function formatKnobValue(knob: AkaiKnobDef, patch: SynthPatch, locale: Locale): string {
   if ('choices' in knob) {
     const found = knob.choices.find((choice) => patch[choice.param] === choice.value);
@@ -623,7 +592,6 @@ export function AkaiMpkMiniSimulator({
   imageUrl,
   patch,
   knobBank,
-  onKnobBankChange,
   padBank,
   onPadBankChange,
   padMode,
@@ -829,13 +797,12 @@ export function AkaiMpkMiniSimulator({
       // PROG SELECT + PAD 5–8 = PROG 1–4 (serigrafía de los pads superiores).
       heldPadsRef.current.set(padNumber, { kind: 'select' });
       if (padNumber >= 5) {
-        const bank = AKAI_BANKS[padNumber - 5];
-        if (bank && onKnobBankChange) {
-          onKnobBankChange(bank.id);
-          say(`PROG ${padNumber - 4} → ${t('Banco de perillas', 'Knob bank')} ${bank.id.toUpperCase()} · ${t(bank.es, bank.en)}`);
-        } else {
-          say(`PROG ${padNumber - 4} · ${t('sin banco asignado en el Laboratorio', 'no Lab bank assigned')}`);
-        }
+        // On the real Akai this loads one of its own programs (which CCs the knobs send) and sends no MIDI,
+        // so it cannot switch the Lab's knob page. Point to the gesture that does.
+        say(t(
+          `PROG ${padNumber - 4} cargado en el Akai. Para cambiar de página de perillas: PROG CHANGE + PAD 1–3`,
+          `PROG ${padNumber - 4} loaded on the Akai. To switch knob page: PROG CHANGE + PAD 1–3`,
+        ));
         setProgSelect(false);
       } else {
         say(t('PROG SELECT: pulsa PAD 5–8 (PROG 1–4)', 'PROG SELECT: press PAD 5–8 (PROG 1–4)'));
@@ -1069,32 +1036,25 @@ export function AkaiMpkMiniSimulator({
     simulateRef.current([0xb0, AKAI_KNOB_ALIAS_CC + index, clamp(Math.round(cc), 0, 127)]);
   };
 
-  const cycleKnobBank = (dir: number) => {
-    if (!onKnobBankChange) return;
-    const next = AKAI_BANKS[(bankPos + dir + AKAI_BANKS.length) % AKAI_BANKS.length];
-    onKnobBankChange(next.id);
-  };
-
   /* ---------------- Pad labels ---------------- */
   const describePad = (logicalIndex: number) => {
     const padNote = padNotes[logicalIndex] ?? AKAI_SEQUENCE_NOTES[logicalIndex] ?? { note: 36 + logicalIndex, channel: 9 };
     const padNumber = (logicalIndex % 8) + 1;
     if (progSelect) {
-      const bank = padNumber >= 5 ? AKAI_BANKS[padNumber - 5] : undefined;
       return {
         main: padNumber >= 5 ? `PROG ${padNumber - 4}` : '—',
-        sub: bank ? `${t('Banco', 'Bank')} ${bank.id.toUpperCase()}` : padNumber >= 5 ? t('libre', 'free') : '',
-        tip: bank ? `PROG ${padNumber - 4} → ${t(bank.es, bank.en)}` : 'PROG SELECT',
-        isCurrent: bank?.id === selectedBank.id,
+        sub: padNumber >= 5 ? t('programa', 'program') : '',
+        tip: padNumber >= 5 ? t(`Carga el programa ${padNumber - 4} del Akai`, `Loads Akai program ${padNumber - 4}`) : 'PROG SELECT',
+        isCurrent: false,
       };
     }
     if (progChange) {
       const bank = AKAI_BANKS[logicalIndex];
       return {
         main: `PC ${logicalIndex}`,
-        sub: bank ? `${t('Banco', 'Bank')} ${bank.id.toUpperCase()}` : '',
+        sub: bank ? `${t('Pág.', 'Page')} ${logicalIndex + 1}` : '',
         tip: bank
-          ? `Program Change ${logicalIndex} → ${t('banco de perillas', 'knob bank')} ${bank.id.toUpperCase()}`
+          ? `Program Change ${logicalIndex} → ${t('página de perillas', 'knob page')} ${logicalIndex + 1} · ${t(bank.es, bank.en)}`
           : `Program Change ${logicalIndex}`,
         isCurrent: bank?.id === selectedBank.id,
       };
@@ -1112,9 +1072,9 @@ export function AkaiMpkMiniSimulator({
       const action = AKAI_PAD_ACTIONS[logicalIndex];
       if (action.type === 'bank') {
         return {
-          main: t('Banco', 'Bank'),
+          main: t('Página', 'Page'),
           sub: action.direction < 0 ? '◀' : '▶',
-          tip: action.direction < 0 ? t('Banco de perillas anterior', 'Previous knob bank') : t('Banco de perillas siguiente', 'Next knob bank'),
+          tip: action.direction < 0 ? t('Página de perillas anterior', 'Previous knob page') : t('Página de perillas siguiente', 'Next knob page'),
           isCurrent: false,
         };
       }
@@ -1260,7 +1220,7 @@ export function AkaiMpkMiniSimulator({
         return `Joystick ↕ LFO ${Math.round(patch.lfoDepth * 100)}% · CC 16 = ${touch.value}`;
       case 'program': {
         const selected = AKAI_BANKS[touch.program];
-        return selected ? `Program Change ${touch.program} → ${t('banco', 'bank')} ${selected.id.toUpperCase()}` : `Program Change ${touch.program}`;
+        return selected ? `Program Change ${touch.program} → ${t('página', 'page')} ${touch.program + 1} · ${t(selected.es, selected.en)}` : `Program Change ${touch.program}`;
       }
       case 'knob': {
         const knob = knobs[touch.index];
@@ -1289,15 +1249,7 @@ export function AkaiMpkMiniSimulator({
           </span>
         </div>
         <div className="akai-display-bank">
-          <button type="button" className="akai-bank-arrow" onClick={() => cycleKnobBank(-1)} disabled={!onKnobBankChange} aria-label={t('Banco de perillas anterior', 'Previous knob bank')}>
-            ◀
-          </button>
-          <span>
-            <b>{t('BANCO', 'BANK')} {selectedBank.id.toUpperCase()}</b> · {t(selectedBank.es, selectedBank.en)}
-          </span>
-          <button type="button" className="akai-bank-arrow" onClick={() => cycleKnobBank(1)} disabled={!onKnobBankChange} aria-label={t('Banco de perillas siguiente', 'Next knob bank')}>
-            ▶
-          </button>
+          <b>{t('PÁGINA', 'PAGE')} {bankPos + 1}</b> · {t(selectedBank.es, selectedBank.en)}
         </div>
         <div className="akai-cells">
           {knobs.map((knob, index) => {
@@ -1449,7 +1401,7 @@ export function AkaiMpkMiniSimulator({
             </div>
 
             {/* 8 perillas */}
-            <div className="akai-layer akai-layer--knobs" role="group" aria-label={t(`Perillas K1–K8 · banco ${selectedBank.id.toUpperCase()}`, `Knobs K1–K8 · bank ${selectedBank.id.toUpperCase()}`)}>
+            <div className="akai-layer akai-layer--knobs" role="group" aria-label={t(`Perillas K1–K8 · página ${bankPos + 1}`, `Knobs K1–K8 · page ${bankPos + 1}`)}>
               {knobs.map((knob, index) => {
                 const position = getKnobPosition(knob, patch);
                 const center = KNOB_CENTERS[index];
@@ -1607,7 +1559,7 @@ export function AkaiMpkMiniSimulator({
                 led={leds.progChange}
                 align="right"
                 label={`PROG CHANGE · ${progChange ? 'ON' : 'OFF'}`}
-                tip={t('PROG CHANGE: los pads envían Program Change (PC 0–2 = bancos de perillas A–C)', 'PROG CHANGE: pads send Program Change (PC 0–2 = knob banks A–C)')}
+                tip={t('PROG CHANGE: los pads envían Program Change (pads 1–3 = páginas de perillas 1–3)', 'PROG CHANGE: pads send Program Change (pads 1–3 = knob pages 1–3)')}
                 onPress={() => {
                   const next = !progChange;
                   setProgChange(next);
@@ -1621,7 +1573,7 @@ export function AkaiMpkMiniSimulator({
                 led={leds.progSelect}
                 align="right"
                 label="PROG SELECT"
-                tip={t('PROG SELECT + PAD 5–8: elige PROG 1–4 (bancos de perillas A–C)', 'PROG SELECT + PAD 5–8: choose PROG 1–4 (knob banks A–C)')}
+                tip={t('PROG SELECT + PAD 5–8: carga el programa 1–4 del Akai (qué CC envían las perillas)', 'PROG SELECT + PAD 5–8: loads Akai program 1–4 (which CCs the knobs send)')}
                 onPress={() => {
                   setProgSelect((v) => !v);
                   say(progSelect ? 'PROG SELECT OFF' : t('PROG SELECT: pulsa PAD 5–8', 'PROG SELECT: press PAD 5–8'));

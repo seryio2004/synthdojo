@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { AKAI_BANKS, AKAI_KNOB_ALIAS_CC, AKAI_KNOB_PROGRAMS, AKAI_PAD_ACTIONS, AKAI_PAD_CC, AKAI_SEQUENCE_NOTES, getKnobPosition, MIDI_PROFILES, type AkaiKnobProgram, type MidiProfileId, type PadNote } from '../core/midiProfiles';
 import type { useWebMidi } from '../audio/useWebMidi';
+import { AkaiKnobPages } from './AkaiKnobPages';
 import { useI18n } from '../core/i18n';
 import { filterLabel, lfoTargetLabel, waveLabel } from '../core/patch';
 
@@ -43,7 +44,7 @@ export function MidiControls({
     if (padMode === 'notes') return `${t('Nota MIDI', 'MIDI note')} ${padNotes[index].note}`;
     const action = AKAI_PAD_ACTIONS[index];
     if (action.type === 'bank') return action.direction < 0
-      ? t('Banco anterior', 'Previous bank') : t('Banco siguiente', 'Next bank');
+      ? t('Página de perillas anterior', 'Previous knob page') : t('Página de perillas siguiente', 'Next knob page');
     const { change } = action;
     const value = change.param === 'filterType' ? filterLabel(change.value, locale)
       : change.param === 'lfoTarget' ? lfoTargetLabel(change.value, locale) : waveLabel(change.value, locale);
@@ -80,21 +81,7 @@ export function MidiControls({
       </small>}
       <small>{t('Último MIDI', 'Last MIDI')}: {messageLabel}</small>
       {profile === 'akai-mpk-mini-mk2' && <>
-        <div className="lab-control-row">
-          <label htmlFor={`${id}-akai-program`}>{t('Programa de perillas del Akai', 'Akai knob program')}</label>
-          <select id={`${id}-akai-program`} className="btn btn-sm" value={akaiKnobProgram}
-            onChange={(event) => setAkaiKnobProgram(event.target.value as AkaiKnobProgram)}>
-            {Object.keys(AKAI_KNOB_PROGRAMS).map((program) => <option key={program} value={program}>Prog {program}</option>)}
-          </select>
-        </div>
-        <div className="chip-row" role="group" aria-label={t('Banco de perillas', 'Knob bank')}>
-          {AKAI_BANKS.map((item) => (
-            <button type="button" key={item.id} className={`chip ${item.id === bank ? 'active' : ''}`}
-              aria-pressed={item.id === bank} onClick={() => setBank(item.id)}>
-              {item.id.toUpperCase()} · {t(item.es, item.en)}
-            </button>
-          ))}
-        </div>
+        <AkaiKnobPages page={bank} onChange={setBank} activeSections={activeSections} />
         {akaiViewer ?? <div className="midi-knob-grid">
           {selectedBank.knobs.map((knob, index) => {
             const key = `${bank}-${index}`;
@@ -112,11 +99,25 @@ export function MidiControls({
           })}
         </div>}
         <details>
+          <summary>{t('¿Las perillas físicas no responden?', 'Physical knobs not responding?')}</summary>
+          <div className="lab-control-row">
+            <label htmlFor={`${id}-akai-program`}>{t('Programa activo en el Akai', 'Program active on the Akai')}</label>
+            <select id={`${id}-akai-program`} className="btn btn-sm" value={akaiKnobProgram}
+              onChange={(event) => setAkaiKnobProgram(event.target.value as AkaiKnobProgram)}>
+              {Object.keys(AKAI_KNOB_PROGRAMS).map((program) => <option key={program} value={program}>Prog {program}</option>)}
+            </select>
+          </div>
+          <small>{t(
+            'Cada programa del Akai envía las perillas por CCs distintos. Elige aquí el mismo Prog 1–4 que tienes cargado (el de fábrica es Prog 1). La web también acepta CC 1–8 y CC 70–77 en cualquier programa.',
+            'Each Akai program sends the knobs on different CCs. Pick the same Prog 1–4 you have loaded (factory default is Prog 1). The web also accepts CC 1–8 and CC 70–77 in any program.',
+          )}</small>
+        </details>
+        <details>
           <summary>{t('Tutorial del Akai MPK Mini II', 'Akai MPK Mini II tutorial')}</summary>
           <ol className="midi-tutorial">
             {akaiViewer && <li>{t(
-              'Toca las teclas o los pads del visor sin conectar un controlador. Los nombres de K1–K8 siguen el banco de perillas y los de los pads muestran sus notas, acciones o pasos del secuenciador.',
-              'Play the viewer’s keys or pads without connecting a controller. K1–K8 follow the knob bank, and the pads show their notes, actions, or sequencer steps.',
+              'Toca las teclas o los pads del visor sin conectar un controlador. Los nombres de K1–K8 siguen la página de perillas elegida y los de los pads muestran sus notas, acciones o pasos del secuenciador.',
+              'Play the viewer’s keys or pads without connecting a controller. K1–K8 follow the chosen knob page, and the pads show their notes, actions, or sequencer steps.',
             )}</li>}
             {akaiViewer && <li>{t(
               'Con el Akai conectado, el visor copia lo que haces en él: ilumina teclas y pads, sigue la octava y el banco A/B, mueve el joystick y muestra arriba el valor exacto de cada perilla. Un trazo rojo en una perilla indica que su posición física no coincide con el patch: gírala hasta ese punto para recoger el valor. Doble clic en una perilla la devuelve al valor Init.',
@@ -127,20 +128,20 @@ export function MidiControls({
               'Connect the Akai via USB, click Enable MIDI, and play a key. Move the joystick horizontally to bend pitch by up to two semitones.',
             )}</li>
             <li>{t(
-              'Selecciona el mismo Prog 1–4 que tienes activo en el Akai. Elige un banco en la web y gira K1–K8. La web también acepta CC 1–8 y CC 70–77. Si el joystick vertical comparte CC con una perilla, asígnale CC16 para controlar LFO Depth en Prog 1, 3 o 4.',
-              'Select the same Prog 1–4 that is active on the Akai. Choose a bank on the web and turn K1–K8. The web also accepts CC 1–8 and CC 70–77. If the vertical joystick shares a CC with a knob, assign it CC16 for LFO Depth in Prog 1, 3 or 4.',
+              'Elige una página de perillas (1, 2 o 3) y gira K1–K8: la fila de arriba y la de abajo controlan cada una un módulo del sinte. Desde el Akai cambias de página pulsando PROG CHANGE y luego PAD 1, 2 o 3 (Program Change 0–2). Si el joystick vertical comparte CC con una perilla, asígnale CC16 para controlar LFO Depth en Prog 1, 3 o 4.',
+              'Pick a knob page (1, 2 or 3) and turn K1–K8: the top row and the bottom row each control one synth module. On the Akai, switch pages by pressing PROG CHANGE, then PAD 1, 2 or 3 (Program Change 0–2). If the vertical joystick shares a CC with a knob, assign it CC16 for LFO Depth in Prog 1, 3 or 4.',
             )}</li>
             <li>{t(
-              'Con CC y Prog Change apagados los pads tocan notas. Usa Bank A/B para acceder a los otros ocho pads. En el visor funcionan todos los botones: ARP ON/OFF (mantenlo pulsado y toca una tecla para elegir división, modo, LATCH, octavas y swing), TAP TEMPO, OCTAVE, FULL LEVEL, NOTE REPEAT, PROG CHANGE y PROG SELECT + PAD 5–8 para cambiar de banco de perillas.',
-              'With CC and Prog Change off, the pads play notes. Use Bank A/B to access the other eight pads. Every button works in the viewer: ARP ON/OFF (hold it and press a key to pick division, mode, LATCH, octaves and swing), TAP TEMPO, OCTAVE, FULL LEVEL, NOTE REPEAT, PROG CHANGE and PROG SELECT + PAD 5–8 to switch knob banks.',
+              'Con CC y Prog Change apagados los pads tocan notas. Usa Bank A/B para acceder a los otros ocho pads. En el visor funcionan todos los botones: ARP ON/OFF (mantenlo pulsado y toca una tecla para elegir división, modo, LATCH, octavas y swing), TAP TEMPO, OCTAVE, FULL LEVEL, NOTE REPEAT, PROG CHANGE (PAD 1–3 cambian la página de perillas) y PROG SELECT.',
+              'With CC and Prog Change off, the pads play notes. Use Bank A/B to access the other eight pads. Every button works in the viewer: ARP ON/OFF (hold it and press a key to pick division, mode, LATCH, octaves and swing), TAP TEMPO, OCTAVE, FULL LEVEL, NOTE REPEAT, PROG CHANGE (PAD 1–3 switch the knob page) and PROG SELECT.',
             )}</li>
             {padSequencer !== undefined && <li>{t(
               'Para editar el patrón, activa Pads → secuenciador en el Laboratorio. Pulsa los pads A y B para activar o silenciar pasos. Usa Aprender pads MIDI si tu programa usa otras notas.',
               'To edit the pattern, enable Pads → sequencer in the Lab. Press pads in banks A and B to enable or mute steps. Use Learn MIDI pads if your program uses different notes.',
             )}</li>}
             <li>{t(
-              'Para usar los pads como mandos, asigna CC 20–27 al banco A y CC 28–35 al B, en modo momentáneo. En Prog 2–4, usa el canal MIDI 10 para los pads. Activa CC en el Akai y consulta las acciones en el simulador. También puedes asignar Program Change 0, 1 y 2 para abrir los bancos de perillas A, B y C.',
-              'To use the pads as controls, assign CC 20–27 to bank A and CC 28–35 to B, in momentary mode. In Prog 2–4, use MIDI channel 10 for the pads. Enable CC on the Akai and see the actions in the simulator. You can also assign Program Change 0, 1, and 2 to open knob banks A, B, and C.',
+              'Para usar los pads como mandos, asigna CC 20–27 al banco A y CC 28–35 al B, en modo momentáneo. En Prog 2–4, usa el canal MIDI 10 para los pads. Activa CC en el Akai y consulta las acciones en el simulador. Los pads 1 y 2 pasan a la página de perillas anterior y siguiente.',
+              'To use the pads as controls, assign CC 20–27 to bank A and CC 28–35 to B, in momentary mode. In Prog 2–4, use MIDI channel 10 for the pads. Enable CC on the Akai and see the actions in the simulator. Pads 1 and 2 go to the previous and next knob page.',
             )}</li>
           </ol>
           <a href="https://cdn.inmusicbrands.com/akai/mpk-mini-mk2/MPK_mini_MKII_Editor_-_User_Guide_-_v1.0.pdf" target="_blank" rel="noreferrer">
