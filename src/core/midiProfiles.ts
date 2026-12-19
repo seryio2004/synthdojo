@@ -162,3 +162,41 @@ export function parseMidiMessage(data: ArrayLike<number>): MidiMessage | null {
   }
   return null;
 }
+
+/** What a single Akai MIDI message means on the physical controller, used to mirror the hardware on screen. */
+export type AkaiInput =
+  | { kind: 'key'; note: number; velocity: number; on: boolean }
+  | { kind: 'pad'; index: number; velocity: number; on: boolean; mode: 'notes' | 'cc' }
+  | { kind: 'knob'; index: number; value: number; controller: number }
+  | { kind: 'bend'; value: number }
+  | { kind: 'mod'; value: number }
+  | { kind: 'program'; program: number };
+
+export function classifyAkaiInput(
+  message: MidiMessage, program: AkaiKnobProgram, padNotes: readonly PadNote[] = AKAI_SEQUENCE_NOTES,
+): AkaiInput | null {
+  switch (message.type) {
+    case 'noteOn':
+    case 'noteOff': {
+      const on = message.type === 'noteOn';
+      const index = padNotes.findIndex((pad) => pad.note === message.note && pad.channel === message.channel);
+      return index >= 0
+        ? { kind: 'pad', index, velocity: message.velocity, on, mode: 'notes' }
+        : { kind: 'key', note: message.note, velocity: message.velocity, on };
+    }
+    case 'pitchBend':
+      return { kind: 'bend', value: message.value };
+    case 'programChange':
+      return { kind: 'program', program: message.program };
+    case 'controlChange': {
+      const controller = normalizeAkaiKnobController(program, message.controller, message.channel);
+      if (controller === 16) return { kind: 'mod', value: message.value };
+      const alias = controller - AKAI_KNOB_ALIAS_CC;
+      if (alias >= 0 && alias < 8) return { kind: 'knob', index: alias, value: message.value, controller: message.controller };
+      if (controller >= 1 && controller <= 8) return { kind: 'knob', index: controller - 1, value: message.value, controller: message.controller };
+      const pad = controller - AKAI_PAD_CC;
+      if (pad >= 0 && pad < 16) return { kind: 'pad', index: pad, velocity: message.value, on: message.value >= 64, mode: 'cc' };
+      return null;
+    }
+  }
+}

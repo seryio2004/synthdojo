@@ -103,6 +103,10 @@ export function MidiControls({
               'Toca las teclas o los pads del visor sin conectar un controlador. Los nombres de K1–K8 siguen el banco de perillas y los de los pads muestran sus notas, acciones o pasos del secuenciador.',
               'Play the viewer’s keys or pads without connecting a controller. K1–K8 follow the knob bank, and the pads show their notes, actions, or sequencer steps.',
             )}</li>}
+            {akaiViewer && <li>{t(
+              'Con el Akai conectado, el visor copia lo que haces en él: ilumina teclas y pads, sigue la octava y el banco A/B, mueve el joystick y muestra arriba el valor exacto de cada perilla. Un trazo rojo en una perilla indica que su posición física no coincide con el patch: gírala hasta ese punto para recoger el valor. Doble clic en una perilla la devuelve al valor Init.',
+              'With the Akai connected, the viewer mirrors what you do on it: it lights keys and pads, follows the octave and A/B bank, moves the joystick, and shows the exact value of each knob at the top. A red mark on a knob means its physical position does not match the patch: turn it to that point to pick up the value. Double-click a knob to return it to its Init value.',
+            )}</li>}
             <li>{t(
               'Conecta el Akai por USB, pulsa Activar MIDI y prueba una tecla. Usa el joystick horizontal para variar la afinación hasta dos semitonos.',
               'Connect the Akai via USB, click Enable MIDI, and play a key. Move the joystick horizontally to bend pitch by up to two semitones.',

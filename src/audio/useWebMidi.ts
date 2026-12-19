@@ -1,13 +1,60 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SynthPatch } from '../core/patch';
 import {
-  AKAI_BANKS, AKAI_PAD_ACTIONS, AKAI_PAD_CC, detectMidiProfile, mapControlChange, normalizeAkaiKnobController, parseMidiMessage,
-  type AkaiBank, type AkaiKnobProgram, type MidiMessage, type MidiPatchChange, type MidiProfileId, type PadNote,
+  AKAI_BANKS, AKAI_PAD_ACTIONS, AKAI_PAD_CC, classifyAkaiInput, detectMidiProfile, mapControlChange, normalizeAkaiKnobController, parseMidiMessage,
+  type AkaiBank, type AkaiInput, type AkaiKnobProgram, type MidiMessage, type MidiPatchChange, type MidiProfileId, type PadNote,
 } from '../core/midiProfiles';
 import type { PatchSection } from '../core/scoring';
 import { synthEngine } from './synthEngine';
 
 type Connection = 'idle' | 'connecting' | 'ready' | 'unavailable' | 'denied';
+
+/** Live state of the physical Akai, mirrored by the on-screen viewer. */
+export type AkaiHardwareState = {
+  /** MIDI notes currently held on the physical keyboard. */
+  keys: readonly number[];
+  /** Logical pad indices (0–15: bank A then B) currently held on the physical pads. */
+  pads: readonly number[];
+  /** Last raw 0–127 value each physical knob K1–K8 sent, or null until it moves. */
+  knobs: readonly (number | null)[];
+  /** Physical joystick X, −1…1. */
+  bend: number;
+  /** Physical joystick Y (CC16), 0–127, or null until it moves. */
+  mod: number | null;
+  /** The latest control touched, on the hardware or on screen. */
+  touch: (AkaiInput & { id: number; source: 'hardware' | 'screen' }) | null;
+};
+
+const EMPTY_HARDWARE: AkaiHardwareState = {
+  keys: [], pads: [], knobs: Array(8).fill(null), bend: 0, mod: null, touch: null,
+};
+let touchId = 0;
+
+function reduceHardware(state: AkaiHardwareState, input: AkaiInput, source: 'hardware' | 'screen'): AkaiHardwareState {
+  const released = 'on' in input && !input.on;
+  const next = released ? { ...state } : { ...state, touch: { ...input, id: ++touchId, source } };
+  if (source === 'screen') return next;
+  switch (input.kind) {
+    case 'key':
+      next.keys = input.on ? [...state.keys.filter((note) => note !== input.note), input.note]
+        : state.keys.filter((note) => note !== input.note);
+      break;
+    case 'pad':
+      next.pads = input.on ? [...state.pads.filter((pad) => pad !== input.index), input.index]
+        : state.pads.filter((pad) => pad !== input.index);
+      break;
+    case 'knob':
+      next.knobs = state.knobs.map((value, index) => index === input.index ? input.value : value);
+      break;
+    case 'bend':
+      next.bend = input.value;
+      break;
+    case 'mod':
+      next.mod = input.value;
+      break;
+  }
+  return next;
+}
 
 let sharedAccess: MIDIAccess | null = null;
 let sharedAkaiKnobProgram: AkaiKnobProgram = '1';
@@ -89,6 +136,7 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
   onPadNote?: (note: PadNote, simulated: boolean) => boolean;
   onPadControl?: (pad: number) => void;
   activeSections?: readonly PatchSection[];
+  padNotes?: readonly PadNote[];
 } = {}) {
   const supported = typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function';
   const [access, setAccess] = useState(() => sharedAccess);
@@ -102,6 +150,11 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
     setAkaiKnobProgramState(program);
   };
   const [lastMessage, setLastMessage] = useState<MidiMessage | null>(null);
+  const [hardware, setHardware] = useState<AkaiHardwareState>(EMPTY_HARDWARE);
+  const track = (message: MidiMessage, source: 'hardware' | 'screen') => {
+    const input = classifyAkaiInput(message, sharedAkaiKnobProgram, live.current.options.padNotes);
+    if (input) setHardware((state) => reduceHardware(state, input, source));
+  };
   const [bank, setBankState] = useState<AkaiBank>('a');
   const liveBank = useRef(bank);
   const setBank = (next: AkaiBank) => {
@@ -118,6 +171,7 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
     const { options: current, profileOverride: override } = live.current;
     const sourceProfile = simulated ? 'akai-mpk-mini-mk2' : override ?? detectMidiProfile(device);
     const isAkai = sourceProfile === 'akai-mpk-mini-mk2';
+    if (isAkai) track(message, simulated ? 'screen' : 'hardware');
     const apply = ({ param, value }: MidiPatchChange) => {
       livePatch.current = { ...livePatch.current, [param]: value };
       current.onPatchChange?.(livePatch.current);
@@ -167,6 +221,7 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
       access,
       (names) => {
         setDevices(names);
+        setHardware((state) => ({ ...EMPTY_HARDWARE, knobs: state.knobs, mod: state.mod, touch: state.touch }));
         synthEngine.setMidiPitchBend(0);
       },
       (note, velocity) => synthEngine.noteOn(note, livePatch.current, 'midi', velocity / 127),
@@ -207,11 +262,12 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
     const message = parseMidiMessage(data);
     if (message?.type === 'noteOn') {
       setLastMessage(message);
+      track(message, 'screen');
       synthEngine.noteOn(message.note, livePatch.current, 'midi-simulator-keys', message.velocity / 127);
     } else if (message?.type === 'noteOff') {
       setLastMessage(message);
       synthEngine.noteOff(message.note, livePatch.current.release, 'midi-simulator-keys');
     }
   };
-  return { status, devices, connect, profile, setProfile, akaiKnobProgram, setAkaiKnobProgram, bank, setBank, lastMessage, simulate, simulateKeys, patch, activeSections: options.activeSections };
+  return { status, devices, connect, profile, setProfile, akaiKnobProgram, setAkaiKnobProgram, bank, setBank, lastMessage, hardware, simulate, simulateKeys, patch, activeSections: options.activeSections };
 }

@@ -176,3 +176,24 @@ test('consumed pad notes reach the sequencer without starting or releasing synth
   assert.deepEqual(notesOn, [[36, 90]]);
   assert.deepEqual(notesOff, [36]);
 });
+test('classifies physical Akai messages for the on-screen mirror', () => {
+  const { classifyAkaiInput } = loadCore('midiProfiles');
+  assert.deepEqual(classifyAkaiInput({ type: 'noteOn', channel: 0, note: 60, velocity: 90 }, '1'),
+    { kind: 'key', note: 60, velocity: 90, on: true });
+  assert.deepEqual(classifyAkaiInput({ type: 'noteOn', channel: 9, note: 45, velocity: 70 }, '1'),
+    { kind: 'pad', index: 9, velocity: 70, on: true, mode: 'notes' });
+  assert.deepEqual(classifyAkaiInput({ type: 'noteOff', channel: 9, note: 36, velocity: 0 }, '1'),
+    { kind: 'pad', index: 0, velocity: 0, on: false, mode: 'notes' });
+  assert.deepEqual(classifyAkaiInput({ type: 'controlChange', channel: 0, controller: 3, value: 38 }, '1'),
+    { kind: 'knob', index: 2, value: 38, controller: 3 });
+  assert.deepEqual(classifyAkaiInput({ type: 'controlChange', channel: 0, controller: 16, value: 10 }, '2'),
+    { kind: 'knob', index: 4, value: 10, controller: 16 });
+  assert.deepEqual(classifyAkaiInput({ type: 'controlChange', channel: 0, controller: 16, value: 10 }, '1'),
+    { kind: 'mod', value: 10 });
+  assert.deepEqual(classifyAkaiInput({ type: 'controlChange', channel: 9, controller: 21, value: 127 }, '3'),
+    { kind: 'pad', index: 1, velocity: 127, on: true, mode: 'cc' });
+  assert.deepEqual(classifyAkaiInput({ type: 'pitchBend', channel: 0, value: -1 }, '1'), { kind: 'bend', value: -1 });
+  assert.equal(classifyAkaiInput({ type: 'controlChange', channel: 0, controller: 64, value: 127 }, '1'), null);
+  const learned = [{ note: 60, channel: 0 }];
+  assert.equal(classifyAkaiInput({ type: 'noteOn', channel: 0, note: 60, velocity: 1 }, '1', learned).kind, 'pad');
+});

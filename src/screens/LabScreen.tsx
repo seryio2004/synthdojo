@@ -99,6 +99,7 @@ export function LabScreen({
   };
   const midi = useWebMidi(patch, undefined, {
     onPatchChange: updatePatch,
+    padNotes,
     onPadControl: padSequencer ? togglePadStep : undefined,
     onPadNote: ({ note, channel }, simulated) => {
       const matches = (pad: PadNote) => pad.note === note && pad.channel === channel;
@@ -238,6 +239,8 @@ export function LabScreen({
               onOctaveChange={setOctave}
               simulate={midi.simulate}
               simulateKeys={midi.simulateKeys}
+              hardware={midi.hardware}
+              device={midi.profile === 'akai-mpk-mini-mk2' ? midi.devices[0] ?? null : null}
             />
           )}
         />

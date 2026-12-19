@@ -16,10 +16,13 @@ import {
   AKAI_PAD_CC,
   AKAI_SEQUENCE_NOTES,
   getKnobPosition,
+  mapControlChange,
   type AkaiBank,
   type PadNote,
 } from '../../core/midiProfiles';
+import type { AkaiHardwareState } from '../../audio/useWebMidi';
 import {
+  INIT_PATCH,
   filterLabel,
   lfoTargetLabel,
   waveLabel,
@@ -59,6 +62,10 @@ export type AkaiMpkMiniSimulatorProps = {
   simulate: (data: number[]) => void;
   /** Sends keyboard notes on the separate key-note source. */
   simulateKeys: (data: number[]) => void;
+  /** Live state of the physical Akai; the viewer mirrors every move made on it. */
+  hardware?: AkaiHardwareState;
+  /** Name of the connected Akai, or null when no controller is connected. */
+  device?: string | null;
 };
 
 /* The photo is cropped from the 1200×750 source to 1052×600 (offset 70, 80)
@@ -308,6 +315,10 @@ function OverlayKnob({
   inactiveText,
   align,
   onChangeCc,
+  onReset,
+  hardwareNorm,
+  hardwareText,
+  touched,
 }: {
   x: number;
   y: number;
@@ -320,6 +331,11 @@ function OverlayKnob({
   inactiveText: string;
   align: 'center' | 'right';
   onChangeCc: (cc: number) => void;
+  onReset: () => void;
+  /** Physical knob position (0–1) when it differs from the patch value. */
+  hardwareNorm: number | null;
+  hardwareText: string;
+  touched: boolean;
 }) {
   const dragRef = useRef<{ startY: number; startNorm: number } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -401,6 +417,8 @@ function OverlayKnob({
   const dot = polar(KNOB_RING_RADIUS, -KNOB_SWEEP / 2 + norm * KNOB_SWEEP, 30);
   const largeArc = norm * KNOB_SWEEP > 180 ? 1 : 0;
   const ringColor = disabled ? '#8b8b8b' : '#d8ff3e';
+  const ghostInner = hardwareNorm === null ? null : polar(KNOB_RING_RADIUS - 6, -KNOB_SWEEP / 2 + hardwareNorm * KNOB_SWEEP, 30);
+  const ghostOuter = hardwareNorm === null ? null : polar(KNOB_RING_RADIUS + 4, -KNOB_SWEEP / 2 + hardwareNorm * KNOB_SWEEP, 30);
 
   return (
     <div
@@ -412,7 +430,7 @@ function OverlayKnob({
       aria-valuenow={value}
       aria-valuetext={disabled ? `${valueText} · ${inactiveText}` : valueText}
       aria-disabled={disabled || undefined}
-      className={`akai-photo-knob ${dragging ? 'dragging' : ''} ${disabled ? 'is-disabled' : ''}`}
+      className={`akai-photo-knob ${dragging ? 'dragging' : ''} ${disabled ? 'is-disabled' : ''} ${touched ? 'is-touched' : ''}`}
       style={centeredStyle(x, y, KNOB_DIAMETER)}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -421,6 +439,9 @@ function OverlayKnob({
       onLostPointerCapture={endDrag}
       onKeyDown={onKeyDown}
       onWheel={onWheel}
+      onDoubleClick={() => {
+        if (!disabled) onReset();
+      }}
       onBlur={endDrag}
     >
       <svg viewBox="0 0 60 60" aria-hidden="true">
@@ -435,10 +456,18 @@ function OverlayKnob({
           />
         )}
         <circle cx={dot.x} cy={dot.y} r="2.8" fill={ringColor} stroke="#111" strokeWidth="1" />
+        {ghostInner && ghostOuter && (
+          <line x1={ghostInner.x} y1={ghostInner.y} x2={ghostOuter.x} y2={ghostOuter.y}
+            className="akai-knob-ghost" strokeWidth="2.4" strokeLinecap="round" />
+        )}
       </svg>
-      <span className="akai-knob-caption" aria-hidden="true">{caption}</span>
+      <span className="akai-knob-caption" aria-hidden="true">
+        {caption}
+        <span className="akai-knob-value">{valueText}</span>
+      </span>
       <span className={`akai-tip akai-tip--knob ${align === 'right' ? 'akai-tip--right' : ''}`} aria-hidden="true">
         {label}: {valueText}{disabled ? ` · ${inactiveText}` : ''}
+        {hardwareNorm !== null && <><br />{hardwareText}</>}
       </span>
     </div>
   );
@@ -467,6 +496,8 @@ export function AkaiMpkMiniSimulator({
   activeSections,
   simulate,
   simulateKeys,
+  hardware,
+  device = null,
 }: AkaiMpkMiniSimulatorProps) {
   const { locale, t } = useI18n();
   const tipId = useId();
@@ -793,15 +824,137 @@ export function AkaiMpkMiniSimulator({
     simulateRef.current([0xb0, AKAI_KNOB_ALIAS_CC + index, clamp(cc, 0, 127)]);
   };
 
+  /* ---------------- Pad labels (shared by the pads and the readout) ---------------- */
+  const describePad = (logicalIndex: number) => {
+    const padNote = padNotes[logicalIndex] ?? AKAI_SEQUENCE_NOTES[logicalIndex] ?? { note: 36 + logicalIndex, channel: 9 };
+    const padNumber = (logicalIndex % 8) + 1;
+    if (padSequencer) {
+      const enabled = Boolean(steps?.[logicalIndex]?.enabled);
+      return {
+        main: String(logicalIndex + 1),
+        sub: enabled ? 'ON' : 'OFF',
+        tip: t(
+          `Paso ${logicalIndex + 1} · ${enabled ? 'activado' : 'desactivado'} · Pad ${padNumber}`,
+          `Step ${logicalIndex + 1} · ${enabled ? 'on' : 'off'} · Pad ${padNumber}`,
+        ),
+        isCurrent: false,
+      };
+    }
+    if (padMode === 'cc') {
+      const action = AKAI_PAD_ACTIONS[logicalIndex];
+      if (action.type === 'bank') {
+        return {
+          main: t('Banco', 'Bank'),
+          sub: action.direction < 0 ? '◀' : '▶',
+          tip: action.direction < 0
+            ? t('Banco de perillas anterior', 'Previous knob bank')
+            : t('Banco de perillas siguiente', 'Next knob bank'),
+          isCurrent: false,
+        };
+      }
+      const { param, value } = action.change;
+      return {
+        main: choiceParamShort(param, locale),
+        sub: padChoiceValue(param, String(value), locale),
+        tip: `${choiceParamName(param, locale)}: ${choiceValueText(param, String(value), locale)}`,
+        isCurrent: String(patch[param]) === String(value),
+      };
+    }
+    const name = noteName(padNote.note);
+    return {
+      main: name,
+      sub: String(padNote.note),
+      tip: t(`Nota ${name} · MIDI ${padNote.note}`, `Note ${name} · MIDI ${padNote.note}`),
+      isCurrent: false,
+    };
+  };
+
+  /* ---------------- Physical Akai mirroring ---------------- */
+  const hardwareKeys = new Set(hardware?.keys ?? []);
+  const hardwarePads = new Set(hardware?.pads ?? []);
+  const touch = hardware?.touch ?? null;
+  const [flash, setFlash] = useState<string | null>(null);
+  const live = useLatestRef({ padBank, padMode, padSequencer, currentOctave, onPadBankChange, onPadModeChange, onOctaveChange });
+
+  useEffect(() => {
+    if (!touch) return;
+    const target = touch.kind === 'knob' ? `knob-${touch.index}`
+      : touch.kind === 'pad' ? `pad-${touch.index}`
+      : touch.kind === 'bend' || touch.kind === 'mod' ? 'joystick'
+      : touch.kind === 'key' ? `key-${touch.note}` : null;
+    setFlash(target);
+    const timer = window.setTimeout(() => setFlash(null), 900);
+    if (touch.source === 'hardware') {
+      const current = live.current;
+      if (touch.kind === 'pad' && touch.on) {
+        // The Akai does not report its BANK A/B or CC buttons, so infer them from what the pad sent.
+        const bank = touch.index < 8 ? 'A' : 'B';
+        if (bank !== current.padBank) current.onPadBankChange(bank);
+        if (!current.padSequencer && touch.mode !== current.padMode) current.onPadModeChange(touch.mode);
+      }
+      if (touch.kind === 'key' && touch.on) {
+        // Follow the physical OCTAVE buttons so the pressed key is always visible.
+        let next = current.currentOctave;
+        while (next > MIN_OCTAVE && touch.note < (next + 1) * 12) next -= 1;
+        while (next < MAX_OCTAVE && touch.note > (next + 1) * 12 + KEYBOARD_KEY_COUNT - 1) next += 1;
+        if (next !== current.currentOctave) current.onOctaveChange(next);
+      }
+    }
+    return () => window.clearTimeout(timer);
+  }, [touch?.id]);
+
+  /** Physical knob position (0–1) when the hardware and the patch disagree, e.g. after loading a preset. */
+  const knobPickup = (index: number, raw: number): number | null => {
+    const mapped = mapControlChange('akai-mpk-mini-mk2', AKAI_KNOB_ALIAS_CC + index, raw, undefined, knobBank);
+    if (!mapped) return null;
+    const current = patch[mapped.param];
+    const same = typeof current === 'number' && typeof mapped.value === 'number'
+      ? Math.abs(current - mapped.value) <= Math.max(1e-6, Math.abs(mapped.value) * 0.01)
+      : current === mapped.value;
+    return same ? null : raw / 127;
+  };
+
+  const touchText = (() => {
+    if (!touch) return null;
+    switch (touch.kind) {
+      case 'knob': {
+        const knob = knobs[touch.index];
+        if (!knob) return null;
+        const raw = touch.source === 'hardware' ? ` · CC ${touch.controller} = ${touch.value}/127` : ` · ${touch.value}/127`;
+        return `K${touch.index + 1} · ${knobCaption(knob, locale)} → ${formatKnobValue(knob, patch, locale)}${raw}`;
+      }
+      case 'pad': {
+        const bank = touch.index < 8 ? 'A' : 'B';
+        const { tip } = describePad(touch.index);
+        return `Pad ${bank}${(touch.index % 8) + 1} · ${tip}${touch.mode === 'notes' ? ` · vel ${touch.velocity}` : ''}`;
+      }
+      case 'key':
+        return `${t('Tecla', 'Key')} ${noteName(touch.note)} · MIDI ${touch.note} · vel ${touch.velocity}`;
+      case 'bend': {
+        const semis = touch.value * 2;
+        return `Joystick ↔ Pitch Bend ${semis >= 0 ? '+' : ''}${semis.toFixed(2)} st`;
+      }
+      case 'mod':
+        return `Joystick ↕ LFO Depth ${Math.round(patch.lfoDepth * 100)}% · CC 16 = ${touch.value}/127`;
+      case 'program': {
+        const selected = AKAI_BANKS[touch.program];
+        return selected
+          ? `Program Change ${touch.program} → ${t('banco de perillas', 'knob bank')} ${selected.id.toUpperCase()} · ${t(selected.es, selected.en)}`
+          : `Program Change ${touch.program}`;
+      }
+    }
+  })();
+
   /* ---------------- Derived display helpers ---------------- */
   const nextOctaveDown = Math.max(MIN_OCTAVE, currentOctave - 1);
   const nextOctaveUp = Math.min(MAX_OCTAVE, currentOctave + 1);
   const keyRange = `${noteName(baseMidi)}–${noteName(baseMidi + KEYBOARD_KEY_COUNT - 1)}`;
-  const signedBend = bend * 2;
+  const shownBend = joyDragging || bend !== 0 ? bend : hardware?.bend ?? 0;
+  const signedBend = shownBend * 2;
   const joyTip = `${t('Joystick', 'Joystick')}: ↔ ${signedBend >= 0 ? '+' : ''}${signedBend.toFixed(2)} st · ↕ LFO ${Math.round(displayDepth * 100)}%`;
   const joyStyle: CSSProperties & Record<'--akai-joy-x' | '--akai-joy-y', string> = {
     ...centeredStyle(JOY_CENTER.x, JOY_CENTER.y, JOY_DIAMETER),
-    '--akai-joy-x': `${bend * JOY_THUMB_TRAVEL}%`,
+    '--akai-joy-x': `${shownBend * JOY_THUMB_TRAVEL}%`,
     '--akai-joy-y': `${(1 - 2 * displayDepth) * JOY_THUMB_TRAVEL}%`,
   };
 
@@ -821,6 +974,17 @@ export function AkaiMpkMiniSimulator({
 
   return (
     <div className="akai-viewer">
+      <div className="akai-readout" role="status" aria-live="polite">
+        <span className={`akai-led ${device ? 'is-on' : ''}`} key={touch?.source === 'hardware' ? touch.id : 'idle'} aria-hidden="true" />
+        <span className="akai-readout-device">
+          {device ? device : t('Sin Akai conectado · toca el visor', 'No Akai connected · play the viewer')}
+        </span>
+        <span className="akai-readout-value">
+          {touchText
+            ? <><small>{touch?.source === 'hardware' ? t('Akai', 'Akai') : t('Pantalla', 'Screen')}</small> {touchText}</>
+            : t('Mueve un control para ver su valor exacto', 'Move a control to see its exact value')}
+        </span>
+      </div>
       <p className="akai-scroll-hint">{t('Desliza el visor para ver todos los controles.', 'Swipe across the viewer to see all controls.')}</p>
       <div className="machine-replica">
         <div className="machine-bench akai-bench" data-synth="akai-mpk-mini-mk2">
@@ -838,12 +1002,13 @@ export function AkaiMpkMiniSimulator({
               {WHITE_KEY_SEMITONES.map((semitone, index) => {
                 const note = baseMidi + semitone;
                 const name = noteName(note);
-                const pressed = activeKeys.has(semitone);
+                const hw = hardwareKeys.has(note);
+                const pressed = activeKeys.has(semitone) || hw;
                 return (
                   <button
                     key={`white-${semitone}`}
                     type="button"
-                    className={`akai-photo-key white ${pressed ? 'pressed' : ''}`}
+                    className={`akai-photo-key white ${pressed ? 'pressed' : ''} ${hw ? 'is-hardware' : ''}`}
                     style={{
                       left: pct(WHITE_KEY_LEFT[index], IMG_W),
                       top: pct(WHITE_KEY_TOP, IMG_H),
@@ -870,12 +1035,13 @@ export function AkaiMpkMiniSimulator({
               {BLACK_KEYS.map((key) => {
                 const note = baseMidi + key.semitone;
                 const name = noteName(note);
-                const pressed = activeKeys.has(key.semitone);
+                const hw = hardwareKeys.has(note);
+                const pressed = activeKeys.has(key.semitone) || hw;
                 return (
                   <button
                     key={`black-${key.semitone}`}
                     type="button"
-                    className={`akai-photo-key black ${pressed ? 'pressed' : ''}`}
+                    className={`akai-photo-key black ${pressed ? 'pressed' : ''} ${hw ? 'is-hardware' : ''}`}
                     style={{
                       left: pct(key.x, IMG_W),
                       top: pct(BLACK_KEY_TOP, IMG_H),
@@ -911,56 +1077,20 @@ export function AkaiMpkMiniSimulator({
                 const logicalIndex = bankIndex * 8 + inBank;
                 const col = inBank % 4;
                 const top = padNumber > 4 ? PAD_ROW_TOP : PAD_ROW_BOTTOM;
-                const padNote = padNotes[logicalIndex] ?? AKAI_SEQUENCE_NOTES[logicalIndex] ?? { note: 36 + logicalIndex, channel: 9 };
                 const pressed = activePads.has(padNumber);
                 const step = steps?.[logicalIndex];
                 const stepEnabled = Boolean(step?.enabled);
                 const playing = padSequencer && playhead === logicalIndex;
                 const align = col === 0 ? 'akai-tip--left' : col === 3 ? 'akai-tip--right' : '';
 
-                let main: string;
-                let sub: string;
-                let tip: string;
-                let classes = `akai-photo-pad ${pressed ? 'pressed' : ''}`;
-                let isCurrent = false;
-                let stepOn = false;
-                let stepOff = false;
-
-                if (padSequencer) {
-                  main = String(logicalIndex + 1);
-                  sub = stepEnabled ? 'ON' : 'OFF';
-                  tip = t(
-                    `Paso ${logicalIndex + 1} · ${stepEnabled ? 'activado' : 'desactivado'} · Pad ${padNumber}`,
-                    `Step ${logicalIndex + 1} · ${stepEnabled ? 'on' : 'off'} · Pad ${padNumber}`,
-                  );
-                  stepOn = stepEnabled;
-                  stepOff = !stepEnabled;
-                } else if (padMode === 'cc') {
-                  const action = AKAI_PAD_ACTIONS[logicalIndex];
-                  if (action.type === 'bank') {
-                    main = t('Banco', 'Bank');
-                    sub = action.direction < 0 ? '◀' : '▶';
-                    tip = action.direction < 0
-                      ? t('Banco de perillas anterior', 'Previous knob bank')
-                      : t('Banco de perillas siguiente', 'Next knob bank');
-                  } else {
-                    const { param, value } = action.change;
-                    const valueText = choiceValueText(param, String(value), locale);
-                    main = choiceParamShort(param, locale);
-                    sub = padChoiceValue(param, String(value), locale);
-                    tip = `${choiceParamName(param, locale)}: ${valueText}`;
-                    isCurrent = String(patch[param]) === String(value);
-                  }
-                } else {
-                  const name = noteName(padNote.note);
-                  main = name;
-                  sub = String(padNote.note);
-                  tip = t(`Nota ${name} · MIDI ${padNote.note}`, `Note ${name} · MIDI ${padNote.note}`);
-                }
-
+                const { main, sub, tip, isCurrent } = describePad(logicalIndex);
+                const hwPad = hardwarePads.has(logicalIndex);
+                let classes = `akai-photo-pad ${pressed || hwPad ? 'pressed' : ''} ${hwPad ? 'is-hardware' : ''}`;
+                if (padSequencer && stepEnabled) classes += ' step-on';
+                if (padSequencer && !stepEnabled) classes += ' step-off';
+                if (flash === `pad-${logicalIndex}`) classes += ' is-touched';
                 const aria = `${t('Pad', 'Pad')} ${padNumber}, ${tip}`;
-                if (stepOn) classes += ' step-on';
-                if (stepOff) classes += ' step-off';
+                const velocity = hwPad && touch?.kind === 'pad' && touch.index === logicalIndex ? touch.velocity : null;
                 if (playing) classes += ' playing';
                 if (isCurrent) classes += ' is-current';
 
@@ -989,6 +1119,9 @@ export function AkaiMpkMiniSimulator({
                     <span className="akai-pad-main" aria-hidden="true">{main}</span>
                     <span className="akai-pad-sub" aria-hidden="true">{sub}</span>
                     <span className={`akai-tip ${align}`} aria-hidden="true">{tip}</span>
+                    {velocity !== null && (
+                      <span className="akai-pad-velocity" aria-hidden="true" style={{ width: `${(velocity / 127) * 100}%` }} />
+                    )}
                   </button>
                 );
               })}
@@ -1008,6 +1141,8 @@ export function AkaiMpkMiniSimulator({
                 const valueText = formatKnobValue(knob, patch, locale);
                 const disabled = Boolean(activeSections && !activeSections.includes(knob.section));
                 const center = KNOB_CENTERS[index];
+                const raw = hardware?.knobs[index] ?? null;
+                const pickup = raw === null ? null : knobPickup(index, raw);
                 return (
                   <OverlayKnob
                     key={`${selectedBank.id}-${index}`}
@@ -1022,6 +1157,16 @@ export function AkaiMpkMiniSimulator({
                     inactiveText={inactiveText}
                     align={index % 4 === 3 ? 'right' : 'center'}
                     onChangeCc={(cc) => changeKnob(index, cc)}
+                    onReset={() => {
+                      const initial = getKnobPosition(knob, INIT_PATCH);
+                      changeKnob(index, initial.max > 0 ? Math.round((initial.value * 127) / initial.max) : 0);
+                    }}
+                    hardwareNorm={pickup}
+                    hardwareText={t(
+                      `Perilla física en ${raw}/127: gírala hasta aquí para recoger el valor`,
+                      `Physical knob at ${raw}/127: turn it here to pick up the value`,
+                    )}
+                    touched={flash === `knob-${index}`}
                   />
                 );
               })}
@@ -1041,7 +1186,7 @@ export function AkaiMpkMiniSimulator({
                 aria-valuenow={Math.round(displayDepth * 127)}
                 aria-valuetext={joyTip}
                 aria-disabled={!bendEnabled && !modEnabled ? true : undefined}
-                className={`akai-joystick ${joyDragging ? 'dragging' : ''} ${!bendEnabled && !modEnabled ? 'is-disabled' : ''}`}
+                className={`akai-joystick ${joyDragging ? 'dragging' : ''} ${!bendEnabled && !modEnabled ? 'is-disabled' : ''} ${flash === 'joystick' ? 'is-touched' : ''}`}
                 style={joyStyle}
                 onPointerDown={joyPointerDown}
                 onPointerMove={joyPointerMove}
