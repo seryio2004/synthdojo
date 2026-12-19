@@ -8,6 +8,8 @@ type Props = ReturnType<typeof useWebMidi> & {
   padNotes?: readonly PadNote[];
   padSequencer?: boolean;
   akaiViewer?: ReactNode;
+  /** MPD218 sampler/sequencer shown when that MIDI profile is active. */
+  mpdViewer?: ReactNode;
 };
 
 const PAD_BANKS = ['A', 'B'] as const;
@@ -15,7 +17,7 @@ const isLinux = typeof navigator !== 'undefined' && /Linux/.test(navigator.userA
 
 export function MidiControls({
   status, error, devices, connect, profile, setProfile, akaiKnobProgram, setAkaiKnobProgram, bank, setBank, lastMessage, simulate, patch, activeSections,
-  padNotes = AKAI_SEQUENCE_NOTES, padSequencer, akaiViewer,
+  padNotes = AKAI_SEQUENCE_NOTES, padSequencer, akaiViewer, mpdViewer,
 }: Props) {
   const { locale, t } = useI18n();
   const id = useId();
@@ -193,6 +195,7 @@ export function MidiControls({
           ))}
         </details>}
       </>}
+      {profile === 'akai-mpd218' && mpdViewer}
     </div>
   );
 }

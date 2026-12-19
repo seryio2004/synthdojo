@@ -508,3 +508,44 @@
   .mpd-led-dot.is-on { animation: none; }
   .mpd-pad { transition: none; }
 }
+
+/* ---------- Lab embedding and sampler ---------- */
+
+.mpd-screen {
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.mpd-intro p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.mpd-sampler {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mpd-sampler-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.mpd-wave {
+  width: 100%;
+  height: 48px;
+  border: 1px solid #2a2c2f;
+  border-radius: 4px;
+  background: #101113;
+}
+
+.mpd-wave path {
+  stroke: #ff3b3b;
+  stroke-width: 1.2;
+}

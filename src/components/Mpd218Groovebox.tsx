@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type WheelEvent } from 'react';
-import { Circle, Lightbulb, Play, Square } from 'lucide-react';
+import { Circle, Lightbulb, Mic, Play, Square, Trash2, Upload } from 'lucide-react';
 import { mpd218Engine } from '../audio/mpd218Engine';
+import { loadSamples, saveSample } from '../audio/mpdSamples';
 import { useMpd218Midi, type MpdMidiEvent } from '../audio/useMpd218Midi';
 import { useI18n } from '../core/i18n';
 import {
   MPD_BANKS, MPD_KNOB_BANKS, MPD_PATTERNS, MPD_STEPS, MPD_TRACKS, SYNTH_TRACK, createMpdState, mpdLeds, parseMpdState,
   patternHasNotes, pressMpdPad, setMpdKnob, synthPadNote, toggleStep, type MpdBank, type MpdState,
 } from '../core/mpd218';
-import './Mpd218Screen.css';
+import './Mpd218Groovebox.css';
 
 const STATE_KEY = 'synthdojo.mpd218.state';
 const LEDS_KEY = 'synthdojo.mpd218.leds';
@@ -100,7 +101,23 @@ function PanelKnob({ index, label, valueText, norm, steps, touched, onChange }: 
   );
 }
 
-export function Mpd218Screen() {
+/** Waveform overview of a sample as an SVG path of 64 peak bars. */
+function waveformPath(buffer: AudioBuffer) {
+  const data = buffer.getChannelData(0);
+  const bars = 64;
+  const size = Math.max(1, Math.floor(data.length / bars));
+  let path = '';
+  for (let bar = 0; bar < bars; bar += 1) {
+    let peak = 0;
+    for (let i = bar * size; i < Math.min(data.length, (bar + 1) * size); i += 1) peak = Math.max(peak, Math.abs(data[i]));
+    const h = Math.max(0.5, Math.min(1, peak) * 14);
+    path += `M${bar * 2 + 1} ${16 - h}V${16 + h}`;
+  }
+  return path;
+}
+
+/** MPD218 as a Pocket Operator-style sampler and sequencer, shown in the Lab when its MIDI profile is active. */
+export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
   const { locale, t } = useI18n();
   const [state, setStateRaw] = useState(loadState);
   const live = useRef(state);
@@ -146,6 +163,104 @@ export function Mpd218Screen() {
 
   const trackName = (track: number) => t(MPD_TRACKS[track].es, MPD_TRACKS[track].en);
 
+  /* ---------------- Sampler ---------------- */
+  const [samples, setSamples] = useState<ReadonlyMap<number, { buffer: AudioBuffer; name: string }>>(() => new Map());
+  const [sampleError, setSampleError] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const recorder = useRef<{ media: MediaRecorder; stream: MediaStream; timer: number } | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const holding = useRef(false);
+
+  const installSample = async (track: number, bytes: ArrayBuffer, name: string, persist: boolean) => {
+    const buffer = await mpd218Engine.decodeSample(bytes);
+    mpd218Engine.setSample(track, buffer);
+    setSamples((previous) => new Map(previous).set(track, { buffer, name }));
+    if (persist) await saveSample(track, { bytes, name });
+    return buffer;
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadSamples().then(async (stored) => {
+      for (const [track, sample] of stored) {
+        if (cancelled) return;
+        try {
+          await installSample(track, sample.bytes, sample.name, false);
+        } catch {
+          // A sample the browser can no longer decode falls back to the synthesized sound.
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const applySample = async (bytes: ArrayBuffer, name: string) => {
+    const track = live.current.track;
+    try {
+      setSampleError(null);
+      await installSample(track, bytes, name, true);
+      mpd218Engine.trigger(live.current, track, live.current.synthNote, 110);
+      report('screen', t(`Sample «${name}» en ${trackName(track)}`, `Sample “${name}” on ${trackName(track)}`), null);
+    } catch {
+      setSampleError(t('El navegador no pudo leer ese audio.', 'The browser could not read that audio.'));
+    }
+  };
+
+  const startRecording = async () => {
+    holding.current = true;
+    if (recorder.current || typeof MediaRecorder === 'undefined' || !navigator.mediaDevices) {
+      if (!recorder.current) setSampleError(t('Este navegador no permite grabar audio.', 'This browser cannot record audio.'));
+      return;
+    }
+    try {
+      setSampleError(null);
+      mpd218Engine.resume();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      if (!holding.current) {
+        // Released while the browser asked for permission: nothing to record yet.
+        stream.getTracks().forEach((track) => track.stop());
+        setSampleError(t('Micrófono listo: mantén pulsado el botón mientras suena lo que quieras grabar.', 'Microphone ready: hold the button while the sound you want plays.'));
+        return;
+      }
+      const media = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      media.ondataavailable = (event) => chunks.push(event.data);
+      media.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        void new Blob(chunks, { type: media.mimeType }).arrayBuffer().then((bytes) => applySample(bytes, t('Micrófono', 'Microphone')));
+      };
+      media.start();
+      recorder.current = { media, stream, timer: window.setTimeout(stopRecording, 5000) };
+      setRecording(true);
+    } catch {
+      setSampleError(t('No hay permiso para usar el micrófono.', 'Microphone permission was not granted.'));
+    }
+  };
+
+  function stopRecording() {
+    holding.current = false;
+    const current = recorder.current;
+    if (!current) return;
+    recorder.current = null;
+    window.clearTimeout(current.timer);
+    if (current.media.state !== 'inactive') current.media.stop();
+    setRecording(false);
+  }
+
+  useEffect(() => () => stopRecording(), []);
+
+  const removeSample = (track: number) => {
+    mpd218Engine.setSample(track, null);
+    setSamples((previous) => {
+      const next = new Map(previous);
+      next.delete(track);
+      return next;
+    });
+    void saveSample(track, null);
+  };
+
   const transport = () => {
     if (mpd218Engine.playing) {
       mpd218Engine.stop();
@@ -166,7 +281,7 @@ export function Mpd218Screen() {
       };
     }
     if (bank === 'B') {
-      if (pad < 8) return { main: trackName(pad), sub: current.mutes[pad] ? 'MUTE' : '', tip: t(`Sonido: ${trackName(pad)}`, `Sound: ${trackName(pad)}`) };
+      if (pad < 8) return { main: trackName(pad), sub: current.mutes[pad] ? 'MUTE' : samples.has(pad) ? 'SAMPLE' : '', tip: t(`Sonido: ${trackName(pad)}`, `Sound: ${trackName(pad)}`) };
       const note = noteName(synthPadNote(pad));
       return { main: note, sub: t('Sinte', 'Synth'), tip: t(`Sinte · nota ${note}`, `Synth · note ${note}`) };
     }
@@ -236,6 +351,11 @@ export function Mpd218Screen() {
     }
   });
 
+  useEffect(() => {
+    // The Lab's Enable MIDI button already granted access; reuse it for the MPD218.
+    if (midiReady && midi.status === 'idle') void midi.connect();
+  }, [midiReady, midi.status]);
+
   /* ---------------- Experimental pad LEDs ---------------- */
   const leds = mpdLeds(state, padBank, playhead, playing);
   const sent = useRef<{ bank: MpdBank | null; leds: boolean[] }>({ bank: null, leds: [] });
@@ -300,7 +420,6 @@ export function Mpd218Screen() {
       ? t(`Pon Ctrl Bank ${MPD_BANKS[Math.floor(midi.learn.index / 6)]} y gira la perilla ${midi.learn.index % 6 + 1}.`,
         `Set Ctrl Bank ${MPD_BANKS[Math.floor(midi.learn.index / 6)]} and turn knob ${midi.learn.index % 6 + 1}.`)
       : null;
-  const isLinux = typeof navigator !== 'undefined' && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
   const explanations = {
     progSelect: ['PROG SELECT', t(
       'En el MPD218, mantén PROG SELECT y pulsa un pad para elegir el programa 1–16. La web espera el programa 1; si usas otro, pulsa Aprender pads y Aprender perillas.',
@@ -317,38 +436,23 @@ export function Mpd218Screen() {
   } as const;
 
   return (
-    <div className="mpd-screen">
-      <header className="page-header">
-        <div>
-          <span className="legend">Akai MPD218 · Web MIDI</span>
-          <h1 className="title" style={{ marginTop: 4 }}>{t('Groovebox de pads', 'Pad groovebox')}</h1>
-          <p className="subtitle">{t(
-            'Convierte el MPD218 en una caja de ritmos con sinte, como un Pocket Operator: Pad Bank A escribe pasos, B elige sonidos y notas, C cambia patrones y funciones.',
-            'Turn the MPD218 into a drum machine with a synth, like a Pocket Operator: Pad Bank A writes steps, B picks sounds and notes, C switches patterns and functions.',
-          )}</p>
-        </div>
-      </header>
+    <div className="mpd-screen" data-midi-ready={midiReady || undefined}>
+      <div className="mpd-intro">
+        <span className="legend">Akai MPD218 · {t('Sampler y secuenciador', 'Sampler and sequencer')}</span>
+        <p>{t(
+          'Funciona como un Pocket Operator: Pad Bank A escribe pasos, B elige y toca sonidos y notas, C cambia patrones y funciones. Cada sonido puede usar un sample grabado con el micrófono o cargado desde un archivo.',
+          'Works like a Pocket Operator: Pad Bank A writes steps, B picks and plays sounds and notes, C switches patterns and functions. Each sound can use a sample recorded with the microphone or loaded from a file.',
+        )}</p>
+      </div>
 
-      <section className="panel-tight mpd-setup" aria-label={t('Conexión MIDI', 'MIDI connection')}>
-        <div className="lab-control-row">
-          {(midi.status === 'idle' || midi.status === 'denied') && (
-            <button type="button" className="btn btn-sm btn-primary" onClick={midi.connect}>
-              {midi.status === 'denied' ? t('Reintentar MIDI', 'Retry MIDI') : t('Activar MIDI', 'Enable MIDI')}
-            </button>
-          )}
-          <small role="status">
-            {midi.status === 'unavailable' ? t('Web MIDI no está disponible en este navegador.', 'Web MIDI is unavailable in this browser.')
-              : midi.status === 'connecting' ? t('Solicitando acceso MIDI…', 'Requesting MIDI access…')
-              : midi.status === 'ready' ? (midi.device ? `MIDI · ${midi.device}` : midi.devices.length
-                ? `MIDI · ${midi.devices.join(', ')} · ${t('no se ha detectado el MPD218', 'MPD218 not detected')}`
-                : t('MIDI activo. Conecta el MPD218 por USB.', 'MIDI is active. Connect the MPD218 via USB.'))
-              : midi.status === 'denied' ? `${midi.error ?? ''} ${t('Permite «Dispositivos MIDI» en el candado de la barra de direcciones.', 'Allow “MIDI devices” from the address bar padlock.')}`
-              : t('Sin MPD218 también puedes tocar el panel con el ratón o el dedo.', 'Without an MPD218 you can play the panel with a mouse or finger.')}
-          </small>
-        </div>
-        {midi.status === 'ready' && midi.devices.length === 0 && isLinux && <small role="note">{t(
-          'El navegador no ve dispositivos MIDI. El Chromium snap de Ubuntu no puede acceder al MIDI del sistema: usa Google Chrome (.deb) o el Chromium de Flathub.',
-          'The browser sees no MIDI devices. Ubuntu’s Chromium snap cannot reach system MIDI: use Google Chrome (.deb) or Flathub’s Chromium.',
+      <section className="mpd-setup" aria-label={t('Conexión del MPD218', 'MPD218 connection')}>
+        {midi.status !== 'ready' && <small>{t(
+          'Pulsa Activar MIDI arriba y conecta el MPD218. Sin él también puedes tocar el panel con el ratón o el dedo.',
+          'Click Enable MIDI above and connect the MPD218. Without it you can play the panel with a mouse or finger.',
+        )}</small>}
+        {midi.status === 'ready' && !midi.device && <small>{t(
+          'No se ha detectado el MPD218 por nombre. Si lo usas con otro nombre, prueba igualmente o usa Aprender pads.',
+          'The MPD218 was not detected by name. If it shows up under another name, try it anyway or use Learn pads.',
         )}</small>}
         {midi.status === 'ready' && (
           <div className="lab-control-row">
@@ -467,6 +571,59 @@ export function Mpd218Screen() {
           </div>
         </div>
       </div>
+
+      <section className="panel-tight mpd-sampler" aria-label={t('Sampler', 'Sampler')}>
+        <div className="mpd-sampler-head">
+          <span className="legend">{t('Sampler', 'Sampler')} · {trackName(state.track)}</span>
+          <small>{samples.get(state.track)
+            ? `${samples.get(state.track)!.name} · ${samples.get(state.track)!.buffer.duration.toFixed(2)} s`
+            : t('Sonido sintetizado', 'Synthesized sound')}</small>
+        </div>
+        {samples.get(state.track) && (
+          <svg className="mpd-wave" viewBox="0 0 128 32" preserveAspectRatio="none" aria-hidden="true">
+            <path d={waveformPath(samples.get(state.track)!.buffer)} />
+          </svg>
+        )}
+        <div className="lab-control-row">
+          <button type="button" className={`btn btn-sm ${recording ? 'mpd-rec-on' : ''}`} aria-pressed={recording}
+            onPointerDown={(event) => {
+              if (event.pointerType === 'mouse' && event.button !== 0) return;
+              event.currentTarget.setPointerCapture?.(event.pointerId);
+              void startRecording();
+            }}
+            onPointerUp={stopRecording} onLostPointerCapture={stopRecording}
+            onKeyDown={(event) => {
+              if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) {
+                event.preventDefault();
+                void startRecording();
+              }
+            }}
+            onKeyUp={(event) => {
+              if (event.key === ' ' || event.key === 'Enter') stopRecording();
+            }}>
+            <Mic size={14} /> {recording ? t('Grabando… suelta para terminar', 'Recording… release to finish') : t('Mantén para grabar', 'Hold to record')}
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => fileInput.current?.click()}>
+            <Upload size={14} /> {t('Cargar archivo', 'Load file')}
+          </button>
+          <input ref={fileInput} type="file" accept="audio/*" hidden aria-label={t('Archivo de audio', 'Audio file')}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) void file.arrayBuffer().then((bytes) => applySample(bytes, file.name));
+            }} />
+          {samples.get(state.track) && (
+            <button type="button" className="btn btn-sm" onClick={() => removeSample(state.track)}>
+              <Trash2 size={14} /> {t('Quitar sample', 'Remove sample')}
+            </button>
+          )}
+        </div>
+        {sampleError && <small role="alert">{sampleError}</small>}
+        <small>{t(
+          'Elige un sonido en el Pad Bank B y graba o carga su sample. Afinación y Caída (Ctrl Bank A) cambian su tono y su duración; en el sinte, el sample sigue las notas de los pads 9–16.',
+          'Pick a sound in Pad Bank B and record or load its sample. Tune and Decay (Ctrl Bank A) change its pitch and length; on the synth, the sample follows the notes of pads 9–16.',
+        )}</small>
+      </section>
 
       <section className="panel-tight mpd-transport" aria-label={t('Transporte y patrones', 'Transport and patterns')}>
         <div className="lab-control-row">

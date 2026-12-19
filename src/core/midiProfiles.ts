@@ -1,9 +1,10 @@
 import type { SynthPatch } from './patch';
 import type { PatchSection } from './scoring';
 
-export type MidiProfileId = 'akai-mpk-mini-mk2' | 'generic';
+export type MidiProfileId = 'akai-mpk-mini-mk2' | 'akai-mpd218' | 'generic';
 export const MIDI_PROFILES = [
   { id: 'akai-mpk-mini-mk2', name: 'Akai MPK Mini Mk2' },
+  { id: 'akai-mpd218', name: 'Akai MPD218 · Sampler / secuenciador' },
   { id: 'generic', name: 'MIDI Genérico' },
 ] as const;
 
@@ -107,6 +108,7 @@ export const AKAI_SEQUENCE_NOTES = Array.from({ length: 16 }, (_, index) => ({ n
 export type PadNote = typeof AKAI_SEQUENCE_NOTES[number];
 
 export function detectMidiProfile(name: string): MidiProfileId {
+  if (/mpd\s*-?\s*218/i.test(name)) return 'akai-mpd218';
   return /mpk\s*mini|akai/i.test(name) ? 'akai-mpk-mini-mk2' : 'generic';
 }
 

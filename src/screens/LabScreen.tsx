@@ -8,6 +8,7 @@ import { PatchLibrary } from '../components/PatchLibrary';
 import { PianoKeyboard } from '../components/PianoKeyboard';
 import { initialSteps, StepSequencer, toggleStep } from '../components/StepSequencer';
 import { SynthPanel } from '../components/SynthPanel';
+import { Mpd218Groovebox } from '../components/Mpd218Groovebox';
 import { AkaiMpkMiniSimulator, type AkaiPadBank, type AkaiPadMode } from '../components/simulators/AkaiMpkMiniSimulator';
 import { useI18n } from '../core/i18n';
 import { AKAI_SEQUENCE_NOTES, type PadNote } from '../core/midiProfiles';
@@ -244,10 +245,11 @@ export function LabScreen({
               device={midi.profile === 'akai-mpk-mini-mk2' ? midi.devices[0] ?? null : null}
             />
           )}
+          mpdViewer={<Mpd218Groovebox midiReady={midi.status === 'ready'} />}
         />
       </div>
 
-      <div className="panel-tight lab-controls">
+      {midi.profile === 'akai-mpk-mini-mk2' && <div className="panel-tight lab-controls">
         <div className="lab-control-row">
           <button type="button" className={`chip ${padSequencer ? 'active' : ''}`} aria-pressed={padSequencer}
             onClick={togglePadSequencer}>
@@ -271,7 +273,7 @@ export function LabScreen({
             'Bank A: steps 1–8. Bank B: steps 9–16. If your pads use a different assignment, connect the Akai and select Learn MIDI pads. If the keys share notes with the pads, put the pads on a different channel in the editor.',
           )}</small>
         )}
-      </div>
+      </div>}
 
       <SynthPanel patch={patch} onChange={updatePatch} />
 

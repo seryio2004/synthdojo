@@ -1,4 +1,4 @@
-import { MPD_TRACKS, SYNTH_TRACK, type MpdState, type MpdTrackParams } from '../core/mpd218';
+import { MPD_TRACKS, SYNTH_ROOT, SYNTH_TRACK, type MpdState, type MpdTrackParams } from '../core/mpd218';
 
 const LOOKAHEAD = 0.12;
 const TICK_MS = 25;
@@ -14,6 +14,7 @@ class Mpd218Engine {
   private curves = new Map<number, Float32Array>();
   private openHat: GainNode | null = null;
   private lastSynthFreq = 0;
+  private samples = new Map<number, AudioBuffer>();
 
   private timer: number | null = null;
   private nextTime = 0;
@@ -128,6 +129,33 @@ class Mpd218Engine {
     gain.exponentialRampToValueAtTime(0.0001, time + attack + decay);
   }
 
+  /** Decodes audio bytes (any format the browser reads) and trims the silence before the first hit. */
+  async decodeSample(bytes: ArrayBuffer) {
+    const ctx = this.context();
+    const decoded = await ctx.decodeAudioData(bytes.slice(0));
+    const data = decoded.getChannelData(0);
+    let peak = 0;
+    for (let i = 0; i < data.length; i += 1) peak = Math.max(peak, Math.abs(data[i]));
+    let start = 0;
+    while (start < data.length && Math.abs(data[start]) < peak * 0.08) start += 1;
+    start = Math.max(0, start - Math.floor(ctx.sampleRate * 0.002));
+    const length = Math.max(1, Math.min(data.length - start, Math.floor(ctx.sampleRate * 8)));
+    const trimmed = ctx.createBuffer(decoded.numberOfChannels, length, decoded.sampleRate);
+    for (let channel = 0; channel < decoded.numberOfChannels; channel += 1) {
+      trimmed.copyToChannel(decoded.getChannelData(channel).subarray(start, start + length), channel);
+    }
+    return trimmed;
+  }
+
+  setSample(track: number, buffer: AudioBuffer | null) {
+    if (buffer) this.samples.set(track, buffer);
+    else this.samples.delete(track);
+  }
+
+  getSample(track: number) {
+    return this.samples.get(track) ?? null;
+  }
+
   /** Plays one sound now or at an AudioContext time. */
   trigger(state: MpdState, track: number, note: number, velocity: number, at?: number, gate?: number) {
     const ctx = this.context();
@@ -139,6 +167,25 @@ class Mpd218Engine {
     const id = MPD_TRACKS[track]?.id;
     const { filter, amp, peak } = this.chain(params, time, velocity, cutoff);
     const d = params.decay;
+
+    const sample = this.samples.get(track);
+    if (sample) {
+      const source = ctx.createBufferSource();
+      source.buffer = sample;
+      const semitones = params.tune + (track === SYNTH_TRACK ? note - SYNTH_ROOT + state.synth.octave * 12 : 0);
+      source.playbackRate.setValueAtTime(2 ** (semitones / 12), time);
+      source.connect(filter);
+      filter.frequency.setValueAtTime(Math.min(20000, cutoff * 1.6), time);
+      const full = sample.duration / source.playbackRate.value;
+      const length = Math.min(full, track === SYNTH_TRACK && gate ? gate + 0.05 + d : 0.04 + d * d * 4);
+      amp.gain.setValueAtTime(0, time);
+      amp.gain.linearRampToValueAtTime(peak, time + 0.002);
+      amp.gain.setValueAtTime(peak, time + Math.max(0.003, length - 0.03));
+      amp.gain.linearRampToValueAtTime(0, time + length);
+      source.start(time);
+      source.stop(time + length + 0.02);
+      return;
+    }
 
     switch (id) {
       case 'kick': {

@@ -6,6 +6,7 @@ const akai = 'akai-mpk-mini-mk2';
 
 test('detects Akai names and falls back to generic', () => {
   for (const name of ['Akai MPK Mini Mk2', 'MPKmini2', 'MPK MINI', 'AKAI USB']) assert.equal(detectMidiProfile(name), akai);
+  for (const name of ['MPD218', 'MPD218 MIDI 1', 'Akai MPD 218']) assert.equal(detectMidiProfile(name), 'akai-mpd218');
   for (const name of ['', 'USB Keyboard', 'Other controller']) assert.equal(detectMidiProfile(name), 'generic');
 });
 test('all eight knobs and DAW aliases cover their specified ranges', () => {

@@ -144,7 +144,9 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
   const [error, setError] = useState<string | null>(null);
   const [devices, setDevices] = useState<string[]>([]);
   const [profileOverride, setProfile] = useState<MidiProfileId | null>(null);
-  const profile: MidiProfileId = profileOverride ?? (devices.length ? (devices.some((name) => detectMidiProfile(name) === 'akai-mpk-mini-mk2') ? 'akai-mpk-mini-mk2' : 'generic') : 'akai-mpk-mini-mk2');
+  const detected = devices.map(detectMidiProfile);
+  const profile: MidiProfileId = profileOverride ?? (!devices.length || detected.includes('akai-mpk-mini-mk2') ? 'akai-mpk-mini-mk2'
+    : detected.includes('akai-mpd218') ? 'akai-mpd218' : 'generic');
   const [akaiKnobProgram, setAkaiKnobProgramState] = useState(sharedAkaiKnobProgram);
   const setAkaiKnobProgram = (program: AkaiKnobProgram) => {
     sharedAkaiKnobProgram = program;
@@ -171,6 +173,8 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
     setLastMessage(message);
     const { options: current, profileOverride: override } = live.current;
     const sourceProfile = simulated ? 'akai-mpk-mini-mk2' : override ?? detectMidiProfile(device);
+    // The MPD218 groovebox reads that controller itself, so the Lab synth leaves its notes alone.
+    if (sourceProfile === 'akai-mpd218') return true;
     const isAkai = sourceProfile === 'akai-mpk-mini-mk2';
     if (isAkai) track(message, simulated ? 'screen' : 'hardware');
     const apply = ({ param, value }: MidiPatchChange) => {

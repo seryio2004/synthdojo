@@ -4,7 +4,6 @@ import {
   BookOpen,
   Calendar,
   Cpu,
-  Grid3x3,
   Headphones,
   Languages,
   Moon,
@@ -28,7 +27,6 @@ import {
 } from './core/progressStore';
 import { HardwareScreen } from './screens/HardwareScreen';
 import { LabScreen } from './screens/LabScreen';
-import { Mpd218Screen } from './screens/Mpd218Screen';
 import { LearnScreen } from './screens/LearnScreen';
 import { ProgressScreen } from './screens/ProgressScreen';
 import { ReplicaScreen } from './screens/ReplicaScreen';
@@ -39,7 +37,6 @@ const NAV_ITEMS: { id: NavTab; labelEs: string; labelEn: string; icon: typeof Ca
   { id: 'lab', labelEs: 'Laboratorio', labelEn: 'Synth Lab', icon: Sliders },
   { id: 'replica', labelEs: 'Replicar', labelEn: 'Match Tone', icon: Headphones },
   { id: 'hardware', labelEs: 'Sintes reales', labelEn: 'Real Synths', icon: Cpu },
-  { id: 'pads', labelEs: 'MPD218', labelEn: 'MPD218', icon: Grid3x3 },
   { id: 'learn', labelEs: 'Aprender', labelEn: 'Learn', icon: BookOpen },
   { id: 'progress', labelEs: 'Progreso', labelEn: 'Progress', icon: TrendingUp },
 ];
@@ -162,7 +159,6 @@ export default function App() {
             />
           )}
           {tab === 'hardware' && <HardwareScreen onTryInLab={tryPatchInLab} />}
-          {tab === 'pads' && <Mpd218Screen />}
           {tab === 'learn' && (
             <LearnScreen
               state={state}
