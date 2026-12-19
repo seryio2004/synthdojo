@@ -1,0 +1,459 @@
+/* ==========================================================================
+   ELEKTRON DIGITAKT II — OVERLAY INTERACTIVO SOBRE LA FOTO REAL
+   Coordenadas en % de la foto cuadrada (1350 × 1350) de public/synths/digitakt-ii.png
+   ========================================================================== */
+
+.dt-overlay {
+  position: absolute;
+  inset: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: var(--font-mono);
+}
+
+/* OLED real (256 × 134 en SVG) encima de la pantalla de la foto */
+.dt-oled {
+  position: absolute;
+  left: 18%;
+  top: 22.7%;
+  width: 26.8%;
+  height: 14.1%;
+  border-radius: 2px;
+  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+/* Encoders A–H, Main Volume y Level/Data */
+.dt-encoder {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 6.6%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  cursor: ns-resize;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+  outline: none;
+}
+
+.dt-encoder svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.dt-encoder:hover,
+.dt-encoder:focus-visible,
+.dt-encoder.active {
+  filter: drop-shadow(0 0 6px rgba(216, 255, 62, 0.85));
+}
+
+.dt-encoder.disabled {
+  cursor: default;
+  filter: none;
+}
+
+.dt-tooltip {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1.5px solid #111111;
+  background: #d8ff3e;
+  color: #111111;
+  font-family: var(--font-mono);
+  font-size: clamp(9px, 1.2cqw, 11.5px);
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 2px 2px 0 #111111;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.08s ease;
+  z-index: 30;
+}
+
+.dt-encoder:hover .dt-tooltip,
+.dt-encoder:focus-visible .dt-tooltip,
+.dt-encoder.active .dt-tooltip,
+.dt-btn:hover .dt-tooltip,
+.dt-btn:focus-visible .dt-tooltip {
+  opacity: 1;
+}
+
+/* Botones físicos */
+.dt-btn {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  border-radius: 5px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  transition: box-shadow 0.08s ease, border-color 0.08s ease, background 0.08s ease;
+  touch-action: manipulation;
+}
+
+.dt-btn:hover,
+.dt-btn:focus-visible {
+  border-color: #d8ff3e;
+  background: rgba(216, 255, 62, 0.12);
+  outline: none;
+}
+
+.dt-btn:active {
+  transform: translate(-50%, -50%) scale(0.96);
+}
+
+/* Cara de botón propia (oculta la iluminación impresa en la foto) */
+.dt-btn.has-face .dt-btn-face {
+  position: absolute;
+  inset: 8%;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, #2b2d30 0%, #222427 100%);
+  color: #7d8186;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: clamp(7px, 1.25cqw, 13px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+
+.dt-btn.has-face.lit-white .dt-btn-face {
+  color: #ffffff;
+  text-shadow: 0 0 6px rgba(255, 255, 255, 0.85);
+}
+
+.dt-btn.has-face.lit-yellow .dt-btn-face {
+  color: #ffd24a;
+  text-shadow: 0 0 6px rgba(255, 210, 74, 0.85);
+}
+
+.dt-btn.lit-red {
+  border-color: #ff4a3d;
+  box-shadow: 0 0 10px 2px rgba(255, 64, 48, 0.65), inset 0 0 8px rgba(255, 90, 70, 0.45);
+}
+
+.dt-btn.lit-green {
+  border-color: #48ff7a;
+  box-shadow: 0 0 10px 2px rgba(72, 255, 122, 0.55), inset 0 0 8px rgba(72, 255, 122, 0.35);
+}
+
+.dt-btn.lit-orange {
+  border-color: #ffb13b;
+  box-shadow: 0 0 12px 3px rgba(255, 160, 40, 0.8), inset 0 0 8px rgba(255, 210, 120, 0.55);
+}
+
+.dt-btn.lit-white:not(.has-face) {
+  border-color: #f4f4f4;
+  box-shadow: 0 0 9px 2px rgba(255, 255, 255, 0.5), inset 0 0 6px rgba(255, 255, 255, 0.3);
+}
+
+.dt-btn.lit-yellow:not(.has-face) {
+  border-color: #ffd24a;
+  box-shadow: 0 0 10px 2px rgba(255, 210, 74, 0.6), inset 0 0 6px rgba(255, 210, 74, 0.35);
+}
+
+.dt-btn.lit-blink {
+  border-color: #ff4a3d;
+  animation: dt-blink 0.5s steps(2, jump-none) infinite;
+}
+
+@keyframes dt-blink {
+  0% {
+    box-shadow: 0 0 10px 2px rgba(255, 64, 48, 0.8), inset 0 0 8px rgba(255, 90, 70, 0.5);
+  }
+  100% {
+    box-shadow: none;
+    border-color: transparent;
+  }
+}
+
+/* LEDs de página */
+.dt-page-led {
+  position: absolute;
+  width: 1.5%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  background: #1b1b1c;
+  box-shadow: inset 0 0 2px #000;
+}
+
+.dt-page-led.dim {
+  background: #5c1d19;
+}
+
+.dt-page-led.red {
+  background: #ff5040;
+  box-shadow: 0 0 5px 1px rgba(255, 64, 48, 0.9);
+}
+
+.dt-page-led.green {
+  background: #b5ff7a;
+  box-shadow: 0 0 6px 2px rgba(150, 255, 90, 0.9);
+}
+
+/* Teclas de trig 1–16 (cara propia para controlar la iluminación) */
+.dt-key {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 6.7%;
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 6px;
+  border: 0;
+  background: linear-gradient(180deg, #27292c 0%, #1d1f21 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 3px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  --key-color: #8a8e93;
+  --key-glow: transparent;
+}
+
+.dt-key:focus-visible {
+  outline: 2px solid #d8ff3e;
+  outline-offset: 1px;
+}
+
+.dt-key:active {
+  transform: translate(-50%, -50%) scale(0.965);
+}
+
+.dt-key-num {
+  position: relative;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: clamp(10px, 2.9cqw, 30px);
+  font-weight: 500;
+  color: var(--key-color);
+  text-shadow: 0 0 8px var(--key-glow);
+  line-height: 1;
+  pointer-events: none;
+}
+
+.dt-key-num::after {
+  content: '';
+  position: absolute;
+  left: 15%;
+  right: 15%;
+  bottom: -18%;
+  height: max(2px, 0.25cqw);
+  border-radius: 2px;
+  background: var(--key-color);
+  box-shadow: 0 0 6px var(--key-glow);
+}
+
+.dt-key::before {
+  content: '';
+  position: absolute;
+  inset: 9%;
+  border-radius: 4px;
+  border: max(1.5px, 0.22cqw) solid transparent;
+  pointer-events: none;
+}
+
+.dt-key.c-red {
+  --key-color: #ff4a3d;
+  --key-glow: rgba(255, 64, 48, 0.9);
+}
+.dt-key.c-red::before {
+  border-color: #ff4a3d;
+  box-shadow: 0 0 8px rgba(255, 64, 48, 0.55), inset 0 0 8px rgba(255, 64, 48, 0.35);
+}
+.dt-key.c-dimred {
+  --key-color: #9c3a33;
+}
+.dt-key.c-yellow {
+  --key-color: #ffd24a;
+  --key-glow: rgba(255, 210, 74, 0.85);
+}
+.dt-key.c-yellow::before {
+  border-color: #e8c040;
+}
+.dt-key.c-green {
+  --key-color: #59ff8a;
+  --key-glow: rgba(72, 255, 122, 0.8);
+}
+.dt-key.c-green::before {
+  border-color: #3fd46c;
+}
+.dt-key.c-purple {
+  --key-color: #c38bff;
+  --key-glow: rgba(180, 120, 255, 0.85);
+}
+.dt-key.c-purple::before {
+  border-color: #a670ff;
+}
+.dt-key.c-white {
+  --key-color: #ffffff;
+  --key-glow: rgba(255, 255, 255, 0.8);
+}
+.dt-key.c-white::before {
+  border-color: #d9d9d9;
+}
+.dt-key.c-dimwhite {
+  --key-color: #d0d3d6;
+}
+
+.dt-key.blink .dt-key-num,
+.dt-key.blink::before {
+  animation: dt-key-blink 0.45s steps(2, jump-none) infinite;
+}
+
+@keyframes dt-key-blink {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.25;
+  }
+}
+
+.dt-key.playhead {
+  background: linear-gradient(180deg, #45484c 0%, #33363a 100%);
+  box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.35), 0 2px 3px rgba(0, 0, 0, 0.6);
+}
+
+.dt-key-badge {
+  position: absolute;
+  top: 6%;
+  right: 7%;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: #0d0e0f;
+  color: #ffd24a;
+  font-family: var(--font-mono);
+  font-size: clamp(6px, 0.85cqw, 9px);
+  font-weight: 700;
+  line-height: 1.3;
+  pointer-events: none;
+}
+
+.dt-bench-hint {
+  margin: 6px 2px 0;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+/* Panel inspector */
+.dt-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dt-inspector-oled {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 256 / 134;
+  border: 3px solid #1a1c1e;
+  border-radius: 4px;
+  background: #020405;
+}
+
+.dt-track-grid {
+  margin-top: 6px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.dt-track-chip {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 5px;
+  border: 2px solid var(--line-soft);
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.dt-track-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dt-track-chip em {
+  font-style: normal;
+  color: var(--muted);
+}
+
+.dt-track-chip.active {
+  border-color: var(--line);
+  background: var(--acid);
+  color: #111111;
+}
+
+.dt-track-chip.active em {
+  color: #111111;
+}
+
+.dt-track-chip.muted {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.dt-lock-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 2px solid #c99a1a;
+  background: rgba(255, 210, 74, 0.12);
+  font-size: 11.5px;
+}
+
+.dt-mission-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dt-mission-item {
+  padding: 8px 10px;
+  border: 2px solid var(--line-soft);
+  background: var(--bg);
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dt-mission-item.done {
+  border-color: var(--success);
+  background: var(--success-soft);
+}
+
+.dt-mission-item.current {
+  border-color: var(--line);
+  box-shadow: var(--shadow-hard-sm);
+}
+
+.dt-cheats ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+@media (max-width: 720px) {
+  .dt-track-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

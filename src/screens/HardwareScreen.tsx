@@ -18,6 +18,11 @@ import {
   VolcaDrumInteractiveBench,
   useVolcaDrumSimulator,
 } from '../components/simulators/VolcaDrumSimulator';
+import {
+  DigitaktInspectorPanel,
+  DigitaktInteractiveBench,
+  useDigitaktSimulator,
+} from '../components/simulators/DigitaktSimulator';
 import { HardwareBridgeBanner } from '../components/HardwareBridgeBanner';
 import {
   HARDWARE_SYNTHS,
@@ -51,9 +56,12 @@ export function HardwareScreen({
 }) {
   const { locale, t } = useI18n();
   const [synthId, setSynthId] = useState<HardwareSynth['id']>('volca-drum');
-  const [volcaMode, setVolcaMode] = useState<'learn' | 'play'>('learn');
-  const isVolcaPlay = synthId === 'volca-drum' && volcaMode === 'play';
+  const [simMode, setSimMode] = useState<'learn' | 'play'>('learn');
+  const isVolcaPlay = synthId === 'volca-drum' && simMode === 'play';
+  const isDigitaktPlay = synthId === 'digitakt-v2' && simMode === 'play';
+  const isSimPlay = isVolcaPlay || isDigitaktPlay;
   const volcaCtrl = useVolcaDrumSimulator(isVolcaPlay);
+  const digitaktCtrl = useDigitaktSimulator(isDigitaktPlay);
   const [variantId, setVariantId] = useState<string>('po-33');
   const [selectedControlId, setSelectedControlId] = useState<string>(HARDWARE_SYNTHS[0].controls[0].id);
   const [activeSection, setActiveSection] = useState<string>('__ALL__');
@@ -193,7 +201,7 @@ export function HardwareScreen({
                   {item.brand}
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {item.id === 'volca-drum' && (
+                  {(item.id === 'volca-drum' || item.id === 'digitakt-v2') && (
                     <span
                       className="badge"
                       style={{
@@ -251,36 +259,40 @@ export function HardwareScreen({
         </div>
       )}
 
-      {synthId === 'volca-drum' && (
+      {(synthId === 'volca-drum' || synthId === 'digitakt-v2') && (
         <section className="panel-tight" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <span className="legend">{t('KORG VOLCA DRUM · MODO DEL RENDER', 'KORG VOLCA DRUM · RENDER MODE')}</span>
+            <span className="legend">
+              {synthId === 'volca-drum'
+                ? t('KORG VOLCA DRUM · MODO DEL RENDER', 'KORG VOLCA DRUM · RENDER MODE')
+                : t('ELEKTRON DIGITAKT II · MODO DEL RENDER', 'ELEKTRON DIGITAKT II · RENDER MODE')}
+            </span>
             <p style={{ margin: '2px 0 0', fontSize: 13.5, color: 'var(--muted)' }}>
-              {volcaMode === 'learn'
+              {simMode === 'learn'
                 ? t('Modo Aprender: haz clic sobre cada control de la foto para ver qué hace y probar el Quiz.', 'Learn mode: click any control on the photo to see what it does and try the Quiz.')
                 : t('Modo Usar / Testear: gira las perillas, pulsa botones y secuencia en vivo directamente sobre la foto real.', 'Play & Test mode: turn knobs, press buttons, and sequence live directly on the real photo.')}
             </p>
           </div>
-          <div className="chip-row" role="tablist" aria-label={t('Modo del Volca Drum', 'Volca Drum mode')}>
+          <div className="chip-row" role="tablist" aria-label={t('Modo del simulador', 'Simulator mode')}>
             <button
               type="button"
               role="tab"
-              aria-selected={volcaMode === 'learn'}
-              className={`chip ${volcaMode === 'learn' ? 'active' : ''}`}
-              onClick={() => setVolcaMode('learn')}
+              aria-selected={simMode === 'learn'}
+              className={`chip ${simMode === 'learn' ? 'active' : ''}`}
+              onClick={() => setSimMode('learn')}
             >
               <Cpu size={13} /> {t('Aprender (botones)', 'Learn (buttons)')}
             </button>
             <button
               type="button"
               role="tab"
-              aria-selected={volcaMode === 'play'}
-              className={`chip ${volcaMode === 'play' ? 'active' : ''}`}
+              aria-selected={simMode === 'play'}
+              className={`chip ${simMode === 'play' ? 'active' : ''}`}
               onClick={() => {
                 stopHardwareDemo();
                 setQuiz(null);
                 setGuide(null);
-                setVolcaMode('play');
+                setSimMode('play');
               }}
             >
               <Zap size={13} /> {t('Usar / Testear', 'Play / Test')}
@@ -289,7 +301,7 @@ export function HardwareScreen({
         </section>
       )}
 
-      {!isVolcaPlay && (
+      {!isSimPlay && (
       <section className="panel-tight" aria-label="Recetas guiadas">
         <span className="legend">Recetas guiadas · {synth.name}</span>
         <div className="chip-row">{recipes.map((item, index) => <button key={item.title} type="button"
@@ -315,7 +327,7 @@ export function HardwareScreen({
       </section>
       )}
 
-      {!isVolcaPlay && (
+      {!isSimPlay && (
       <section className="panel-tight" aria-label="Quiz de la máquina">
         <div className="chip-row">
           <button type="button" className="btn btn-primary" onClick={() => {
@@ -373,21 +385,25 @@ export function HardwareScreen({
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span className="mono" style={{ fontSize: 11, color: '#C8C3B8' }}>
-                STEP {String((isVolcaPlay ? (volcaCtrl.playhead ?? 0) : liveStep) + 1).padStart(2, '0')}/16
+                {isDigitaktPlay
+                  ? `${digitaktCtrl.state.current} · STEP ${String(((digitaktCtrl.playhead ?? 0) % digitaktCtrl.state.patterns[digitaktCtrl.state.current].length) + 1).padStart(3, '0')}/${digitaktCtrl.state.patterns[digitaktCtrl.state.current].length}`
+                  : `STEP ${String((isVolcaPlay ? (volcaCtrl.playhead ?? 0) : liveStep) + 1).padStart(2, '0')}/16`}
               </span>
               <button
                 type="button"
-                onClick={isVolcaPlay ? volcaCtrl.togglePlay : () => setBenchRunning((r) => !r)}
+                onClick={isDigitaktPlay ? digitaktCtrl.actions.play : isVolcaPlay ? volcaCtrl.togglePlay : () => setBenchRunning((r) => !r)}
                 className="live-pill"
                 style={{ cursor: 'pointer' }}
               >
-                {(isVolcaPlay ? volcaCtrl.state.playing : benchRunning) ? <Pause size={11} /> : <Play size={11} />}
-                {isVolcaPlay ? `${volcaCtrl.state.tempo} BPM` : '128 BPM'}
+                {(isDigitaktPlay ? digitaktCtrl.state.playing : isVolcaPlay ? volcaCtrl.state.playing : benchRunning) ? <Pause size={11} /> : <Play size={11} />}
+                {isDigitaktPlay ? `${digitaktCtrl.state.tempo.toFixed(1)} BPM` : isVolcaPlay ? `${volcaCtrl.state.tempo} BPM` : '128 BPM'}
               </button>
             </div>
           </div>
 
-          {isVolcaPlay ? (
+          {isDigitaktPlay ? (
+            <DigitaktInteractiveBench imageUrl={synth.imageUrl} ctrl={digitaktCtrl} />
+          ) : isVolcaPlay ? (
             <VolcaDrumInteractiveBench imageUrl={synth.imageUrl} ctrl={volcaCtrl} />
           ) : (
             <RealMachineBench
@@ -423,7 +439,9 @@ export function HardwareScreen({
           </div>
         </div>
 
-        {isVolcaPlay ? (
+        {isDigitaktPlay ? (
+          <DigitaktInspectorPanel ctrl={digitaktCtrl} />
+        ) : isVolcaPlay ? (
           <VolcaDrumInspectorPanel ctrl={volcaCtrl} />
         ) : (
         <aside hidden={!!quiz} className="panel" style={{ display: quiz ? 'none' : 'flex', flexDirection: 'column', gap: 14, justifyContent: 'space-between' }}>
