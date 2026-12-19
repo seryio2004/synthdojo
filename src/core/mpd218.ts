@@ -30,7 +30,13 @@ export const SYNTH_TRACK = 8;
 export const MPD_SCALE = [0, 2, 3, 5, 7, 8, 10, 12] as const;
 export const SYNTH_ROOT = 48;
 
-export type MpdStep = { on: boolean; note: number; velocity: number };
+export type MpdStep = {
+  on: boolean;
+  note: number;
+  velocity: number;
+  /** Parameter Locks del paso (mantén el pad del paso y gira una perilla del Ctrl Bank A). */
+  locks?: Partial<MpdTrackParams>;
+};
 export type MpdTrackParams = { tune: number; decay: number; tone: number; resonance: number; drive: number; level: number };
 export type MpdWave = 'sawtooth' | 'square' | 'triangle';
 export type MpdSynthParams = { wave: MpdWave; attack: number; release: number; envAmount: number; glide: number; octave: number };
@@ -50,6 +56,8 @@ export type MpdState = {
   mutes: boolean[];
   recording: boolean;
   fullLevel: boolean;
+  /** Cadena de patrones (mantén un pad de patrón y toca otros), vacía = patrón suelto. */
+  chain: number[];
 };
 
 export type MpdEffect =
@@ -97,6 +105,7 @@ export function createMpdState(): MpdState {
     mutes: MPD_TRACKS.map(() => false),
     recording: false,
     fullLevel: false,
+    chain: [],
   };
 }
 
@@ -132,7 +141,12 @@ function writeStep(state: MpdState, step: number, velocity: number): MpdState {
     ? { on: true, note: state.synthNote, velocity } : current));
 }
 
-export type MpdPadContext = { playing: boolean; recordStep: number | null };
+export type MpdPadContext = {
+  playing: boolean;
+  recordStep: number | null;
+  /** Pads (0 = PAD 1) del mismo banco que siguen pulsados, para los combos tipo Pocket Operator. */
+  held?: readonly number[];
+};
 
 /** Selecting a page past the pattern length extends the pattern to include it. */
 export function selectPage(state: MpdState, page: number): MpdState {
@@ -195,7 +209,14 @@ export function pressMpdPad(state: MpdState, bank: MpdBank, pad: number, rawVelo
     effects.push({ type: 'play', track: next.track, note: next.synthNote, velocity });
     if (next.recording && context.playing && context.recordStep !== null) next = writeStep(next, context.recordStep, velocity);
   } else if (slot < 4) next = selectPage(state, slot);
-  else if (slot < 12) next = { ...state, pattern: slot - 4 };
+  else if (slot < 12) {
+    // Como PATTERN en un Pocket Operator: con un pad de patrón mantenido, los demás se encadenan.
+    const heldPatterns = (context.held ?? []).map(padSlot).filter((s) => s >= 4 && s < 12 && s !== slot).map((s) => s - 4);
+    if (heldPatterns.length) {
+      const chain = state.chain.length && state.chain[0] === heldPatterns[0] ? [...state.chain, slot - 4] : [heldPatterns[0], slot - 4];
+      next = { ...state, chain: chain.slice(0, 32) };
+    } else next = { ...state, pattern: slot - 4, chain: [] };
+  }
   else if (slot === 12) effects.push({ type: 'transport' });
   else if (slot === 13) next = { ...state, recording: !state.recording };
   else if (slot === 14) next = { ...state, mutes: state.mutes.map((muted, t) => t === state.track ? !muted : muted) };
@@ -231,6 +252,8 @@ type Locale = 'es' | 'en';
 export type MpdKnob = {
   es: string;
   en: string;
+  /** Parámetro del sonido que admite P-Lock por paso. */
+  param?: keyof MpdTrackParams;
   /** Number of discrete positions, for stepped controls. */
   steps?: number;
   get: (state: MpdState) => number;
@@ -245,7 +268,7 @@ const DELAY_TIMES = ['1/16', '1/8', '3/16', '1/4'] as const;
 function trackKnob(param: keyof MpdTrackParams, es: string, en: string, format?: (value: number) => string): MpdKnob {
   const tune = param === 'tune';
   return {
-    es, en, steps: tune ? 25 : undefined,
+    es, en, param, steps: tune ? 25 : undefined,
     get: (state) => tune ? (state.tracks[state.track].tune + 12) / 24 : state.tracks[state.track][param],
     set: (state, norm) => ({
       ...state,
@@ -282,11 +305,17 @@ const signed = (value: number, unit: string) => `${value > 0 ? '+' : ''}${value}
 
 export const MPD_KNOB_BANKS: readonly { id: MpdBank; es: string; en: string; knobs: readonly MpdKnob[] }[] = [
   { id: 'A', es: 'Sonido elegido', en: 'Selected sound', knobs: [
+    {
+      // Como SOUND en un Pocket Operator: cambia de sonido sin salir del Pad Bank A.
+      es: 'Sonido', en: 'Sound', steps: MPD_TRACKS.length,
+      get: (state) => state.track / (MPD_TRACKS.length - 1),
+      set: (state, norm) => ({ ...state, track: Math.round(norm * (MPD_TRACKS.length - 1)) }),
+      format: (state, locale) => (locale === 'en' ? MPD_TRACKS[state.track].en : MPD_TRACKS[state.track].es),
+    },
     trackKnob('tune', 'Afinación', 'Tune', (value) => signed(value, 'st')),
     trackKnob('decay', 'Caída', 'Decay'),
     trackKnob('tone', 'Tono', 'Tone'),
     trackKnob('resonance', 'Resonancia', 'Resonance'),
-    trackKnob('drive', 'Drive', 'Drive'),
     trackKnob('level', 'Volumen', 'Level'),
   ] },
   { id: 'B', es: 'Groove', en: 'Groove', knobs: [
@@ -295,7 +324,7 @@ export const MPD_KNOB_BANKS: readonly { id: MpdBank; es: string; en: string; kno
     globalKnob('length', 'Pasos', 'Steps', 1, MPD_MAX_STEPS, (value) => String(value), MPD_MAX_STEPS),
     globalKnob('delayMix', 'Delay', 'Delay', 0, 0.6, (value) => pct(value / 0.6)),
     globalKnob('delayTime', 'Tiempo delay', 'Delay time', 0, 3, (value) => DELAY_TIMES[value] ?? '1/8', 4),
-    globalKnob('volume', 'Volumen', 'Volume', 0, 1, pct),
+    trackKnob('drive', 'Drive (sonido)', 'Drive (sound)'),
   ] },
   { id: 'C', es: 'Sinte', en: 'Synth', knobs: [
     {
@@ -321,9 +350,38 @@ export const MPD_KNOB_BANKS: readonly { id: MpdBank; es: string; en: string; kno
   ] },
 ];
 
-export function setMpdKnob(state: MpdState, bank: MpdBank, knob: number, norm: number) {
+/**
+ * Gira una perilla. Con `lockStep` (un paso del Pad Bank A mantenido) y una perilla de sonido,
+ * el valor se guarda solo en ese paso (Parameter Lock), como en un Pocket Operator.
+ */
+export function setMpdKnob(state: MpdState, bank: MpdBank, knob: number, norm: number, lockStep: number | null = null) {
   const def = MPD_KNOB_BANKS.find((item) => item.id === bank)?.knobs[knob];
-  return def ? def.set(state, clamp(norm, 0, 1)) : state;
+  if (!def) return state;
+  const value = clamp(norm, 0, 1);
+  if (lockStep !== null && def.param) {
+    const param = def.param;
+    const locked = def.set(state, value).tracks[state.track][param];
+    return updateSteps(state, (steps) => steps.map((step, index) => index !== lockStep ? step
+      : { ...step, on: true, locks: { ...step.locks, [param]: locked } }));
+  }
+  return def.set(state, value);
+}
+
+/** Valor de la perilla teniendo en cuenta el P-Lock del paso mantenido. */
+export function mpdKnobNorm(state: MpdState, bank: MpdBank, knob: number, lockStep: number | null = null) {
+  const def = MPD_KNOB_BANKS.find((item) => item.id === bank)?.knobs[knob];
+  if (!def) return 0;
+  const lock = lockStep !== null && def.param ? state.patterns[state.pattern][state.track][lockStep]?.locks?.[def.param] : undefined;
+  if (lock === undefined || !def.param) return def.get(state);
+  const tracks = state.tracks.map((params, t) => t === state.track ? { ...params, [def.param as string]: lock } : params);
+  return def.get({ ...state, tracks });
+}
+
+/** Siguiente patrón de la cadena al terminar el actual (null = sin cadena). */
+export function nextChainPattern(state: MpdState): number | null {
+  if (state.chain.length < 2) return null;
+  const index = state.chain.indexOf(state.pattern);
+  return state.chain[(index + 1) % state.chain.length];
 }
 
 /* ---------------- MIDI mapping ---------------- */
@@ -446,6 +504,7 @@ export function parseMpdState(json: string | null): MpdState | null {
       global: { ...base.global, ...saved.global },
       mutes: Array.isArray(saved.mutes) && saved.mutes.length === MPD_TRACKS.length ? saved.mutes.map(Boolean) : base.mutes,
       fullLevel: Boolean(saved.fullLevel),
+      chain: Array.isArray(saved.chain) ? saved.chain.filter((p) => Number.isInteger(p) && p >= 0 && p < MPD_PATTERNS) : [],
     };
   } catch {
     return null;

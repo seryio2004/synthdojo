@@ -577,3 +577,36 @@
 @media (prefers-reduced-motion: reduce) {
   .mpd-pad.is-learn { animation: none; }
 }
+
+/* Flujo tipo Pocket Operator: P-Locks y cadena de patrones */
+.mpd-pad.has-locks::after {
+  content: '';
+  position: absolute;
+  top: 7%;
+  right: 7%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffd24a;
+  box-shadow: 0 0 5px rgba(255, 210, 74, 0.9);
+}
+
+.mpd-pad.is-locking {
+  outline: 2px dashed #ffd24a;
+  outline-offset: 2px;
+}
+
+.mpd-cell.has-locks {
+  box-shadow: inset 0 -3px 0 #ffd24a;
+}
+
+.chip.mpd-in-chain {
+  border-style: dashed;
+}
+
+.mpd-volume {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}

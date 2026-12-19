@@ -26,6 +26,27 @@ export type Release = {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: '0.5.0',
+    date: '2026-12-19',
+    changes: [
+      {
+        type: 'feature',
+        es: 'El Akai MPD218 controla el simulador de los Pocket Operator: Pad Bank A = teclas 1–16, Pad Bank B = botones del PO y patrones, Pad Bank C = Punch-in FX mientras mantienes el pad, y las perillas = A, B, sonido, patrón, BPM y volumen.',
+        en: 'The Akai MPD218 now drives the Pocket Operator simulator: Pad Bank A = keys 1–16, Pad Bank B = PO buttons and patterns, Pad Bank C = Punch-in FX while the pad is held, and the knobs = A, B, sound, pattern, BPM and volume.',
+      },
+      {
+        type: 'improvement',
+        es: 'Groovebox MPD218 más rápido, al estilo Pocket Operator: la perilla 1 del Ctrl Bank A cambia de sonido sin salir del Pad Bank A, P-Locks manteniendo un paso y girando una perilla, y cadenas de patrones manteniendo un pad de patrón.',
+        en: 'Faster MPD218 groovebox, Pocket Operator style: Ctrl Bank A knob 1 switches sounds without leaving Pad Bank A, P-Locks by holding a step and turning a knob, and pattern chains by holding a pattern pad.',
+      },
+      {
+        type: 'fix',
+        es: 'El secuenciador del MPD218 ya reproduce los 64 pasos en lugar de cortarse en 16.',
+        en: 'The MPD218 sequencer now plays all 64 steps instead of stopping at 16.',
+      },
+    ],
+  },
+  {
     version: '0.4.0',
     date: '2026-12-19',
     changes: [

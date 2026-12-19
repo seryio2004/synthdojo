@@ -271,3 +271,47 @@
     animation: none;
   }
 }
+
+/* Port Akai MPD218 */
+.po-mpd {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 2px solid var(--line-soft);
+}
+
+.po-mpd-status {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.po-mpd-status.is-on {
+  color: var(--success);
+  font-weight: 700;
+}
+
+.po-mpd-last {
+  color: var(--ink, inherit);
+  font-weight: 700;
+}
+
+.po-mpd-map {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.po-mpd-map th {
+  width: 56px;
+  padding: 3px 6px 3px 0;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.po-mpd-map td {
+  padding: 3px 0;
+  color: var(--muted);
+}

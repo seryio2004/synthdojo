@@ -6,7 +6,7 @@ import { useMpd218Midi, type MpdMidiEvent } from '../audio/useMpd218Midi';
 import { useI18n } from '../core/i18n';
 import {
   MPD_BANKS, MPD_KNOB_BANKS, MPD_PADS, MPD_PAGES, MPD_PATTERNS, MPD_TRACKS, SYNTH_TRACK, clearPattern, clearTrack, createMpdState,
-  duplicatePattern, mpdLeds, mpdPadNote, padSlot, parseMpdState, randomizeTrack, selectPage,
+  duplicatePattern, mpdKnobNorm, mpdLeds, mpdPadNote, padSlot, parseMpdState, randomizeTrack, selectPage,
   patternHasNotes, pressMpdPad, setMpdKnob, synthPadNote, toggleStep, type MpdBank, type MpdState,
 } from '../core/mpd218';
 import './Mpd218Groovebox.css';
@@ -133,7 +133,14 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
   const [playhead, setPlayhead] = useState<number | null>(null);
   const [padBank, setPadBank] = useState<MpdBank>('A');
   const [ctrlBank, setCtrlBank] = useState<MpdBank>('A');
-  const [held, setHeld] = useState<ReadonlySet<number>>(() => new Set());
+  const [held, setHeldState] = useState<ReadonlySet<number>>(() => new Set());
+  const heldRef = useRef<ReadonlySet<number>>(held);
+  const setHeld = (update: (previous: ReadonlySet<number>) => ReadonlySet<number>) => {
+    heldRef.current = update(heldRef.current);
+    setHeldState(heldRef.current);
+  };
+  /** Paso fijado con clic derecho en pantalla (equivale a mantener su pad). */
+  const [lockedStep, setLockedStep] = useState<number | null>(null);
   const [readout, setReadout] = useState<Readout>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [ledsOn, setLedsOn] = useState(loadLeds);
@@ -270,7 +277,7 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
       mpd218Engine.stop();
       setPlaying(false);
     } else {
-      mpd218Engine.start(() => live.current, setPlayhead);
+      mpd218Engine.start(() => live.current, setPlayhead, (pattern) => setState({ ...live.current, pattern }));
       setPlaying(true);
     }
   };
@@ -325,7 +332,8 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
   const hitPad = (bank: MpdBank, pad: number, velocity: number, source: 'hardware' | 'screen', note?: number) => {
     const before = live.current;
     const description = padText(bank, padSlot(pad), before);
-    const result = pressMpdPad(before, bank, pad, velocity, { playing: mpd218Engine.playing, recordStep: mpd218Engine.recordStep() });
+    const others = [...heldRef.current].filter((other) => other !== pad);
+    const result = pressMpdPad(before, bank, pad, velocity, { playing: mpd218Engine.playing, recordStep: mpd218Engine.recordStep(), held: others });
     setState(result.state);
     result.effects.forEach((effect) => {
       if (effect.type === 'play') mpd218Engine.trigger(result.state, effect.track, effect.note, effect.velocity);
@@ -335,12 +343,26 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
     report(source, `PAD ${pad + 1} · ${t('Banco', 'Bank')} ${bank} · ${description.tip}${bank === 'C' ? '' : ` · vel ${vel}`}${note === undefined ? '' : ` · ${t('nota', 'note')} ${note}`}`, `pad-${pad}`);
   };
 
+  /** Paso del Pad Bank A mantenido (pad físico o en pantalla), para los P-Locks. */
+  const heldStep = (() => {
+    if (lockedStep !== null) return lockedStep;
+    if (padBank !== 'A') return null;
+    const first = [...held][0];
+    return first === undefined ? null : state.page * MPD_PADS + padSlot(first);
+  })();
+  const heldStepRef = useRef(heldStep);
+  heldStepRef.current = heldStep;
+
   const turnKnob = (bank: MpdBank, knob: number, norm: number, source: 'hardware' | 'screen', raw?: string) => {
-    const next = setMpdKnob(live.current, bank, knob, norm);
-    setState(next);
     const def = MPD_KNOB_BANKS.find((item) => item.id === bank)!.knobs[knob];
+    const lock = def.param ? heldStepRef.current : null;
+    const next = setMpdKnob(live.current, bank, knob, norm, lock);
+    setState(next);
     const target = bank === 'A' ? ` (${trackName(next.track)})` : '';
-    report(source, `K${knob + 1} · ${t('Banco', 'Bank')} ${bank} · ${t(def.es, def.en)}${target} → ${def.format(next, locale)}${raw ?? ''}`, `knob-${knob}`);
+    const shown = lock !== null && def.param
+      ? `P-LOCK ${t('paso', 'step')} ${lock + 1} → ${def.format({ ...next, tracks: next.tracks.map((p, i) => i === next.track ? { ...p, [def.param as string]: next.patterns[next.pattern][next.track][lock].locks?.[def.param!] } : p) }, locale)}`
+      : `→ ${def.format(next, locale)}`;
+    report(source, `K${knob + 1} · ${t('Banco', 'Bank')} ${bank} · ${t(def.es, def.en)}${target} ${shown}${raw ?? ''}`, `knob-${knob}`);
   };
 
   const midi = useMpd218Midi((event: MpdMidiEvent) => {
@@ -521,11 +543,19 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
           <span className="mpd-model" style={box(520, 22, 190, 38)} aria-hidden="true">MPD218</span>
 
           <div role="group" aria-label={t(`Perillas · Ctrl Bank ${ctrlBank} (${knobBank.es})`, `Knobs · Ctrl Bank ${ctrlBank} (${knobBank.en})`)}>
-            {knobBank.knobs.map((knob, index) => (
-              <PanelKnob key={`${ctrlBank}-${index}`} index={index} label={t(knob.es, knob.en)} valueText={knob.format(state, locale)}
-                norm={knob.get(state)} steps={knob.steps} touched={flash === `knob-${index}`}
-                onChange={(norm) => turnKnob(ctrlBank, index, norm, 'screen')} />
-            ))}
+            {knobBank.knobs.map((knob, index) => {
+              const lock = knob.param ? heldStep : null;
+              const lockValue = lock !== null && knob.param ? state.patterns[state.pattern][state.track][lock]?.locks?.[knob.param] : undefined;
+              const shownState = lockValue === undefined ? state
+                : { ...state, tracks: state.tracks.map((p, i) => i === state.track ? { ...p, [knob.param as string]: lockValue } : p) };
+              return (
+                <PanelKnob key={`${ctrlBank}-${index}`} index={index}
+                  label={lock !== null ? `${t(knob.es, knob.en)} · P${lock + 1}` : t(knob.es, knob.en)}
+                  valueText={knob.format(shownState, locale)}
+                  norm={mpdKnobNorm(state, ctrlBank, index, lock)} steps={knob.steps} touched={flash === `knob-${index}` || lockValue !== undefined}
+                  onChange={(norm) => turnKnob(ctrlBank, index, norm, 'screen')} />
+              );
+            })}
           </div>
 
           {(['ctrl', 'pad'] as const).map((group) => {
@@ -571,12 +601,24 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
               const { main, sub, tip } = padText(padBank, slot, state);
               const x = PAD_COLS[pad % 4];
               const y = PAD_ROWS[Math.floor(pad / 4)];
-              const classes = ['mpd-pad', leds[pad] ? 'is-lit' : '', learnPad?.bank === padBank && learnPad.pad === pad ? 'is-learn' : '', held.has(pad) ? 'is-held' : '',
+              const stepIndex = state.page * MPD_PADS + slot;
+              const hasLocks = padBank === 'A' && Boolean(state.patterns[state.pattern][state.track][stepIndex]?.locks);
+              const classes = ['mpd-pad', leds[pad] ? 'is-lit' : '', hasLocks ? 'has-locks' : '', padBank === 'A' && heldStep === stepIndex ? 'is-locking' : '', learnPad?.bank === padBank && learnPad.pad === pad ? 'is-learn' : '', held.has(pad) ? 'is-held' : '',
                 padBank === 'A' && playhead === state.page * MPD_PADS + slot ? 'is-playhead' : '', flash === `pad-${pad}` ? 'is-touched' : ''].join(' ');
               return (
                 <button key={pad} type="button" className={classes} style={box(x, y, PAD_W, PAD_H)}
                   aria-label={`PAD ${pad + 1}, ${tip}`} aria-pressed={leds[pad]}
                   onPointerDown={(event) => pressScreenPad(event, pad)}
+                  onContextMenu={(event) => {
+                    // Clic derecho = dejar el paso «mantenido» para fijar P-Locks con las perillas.
+                    event.preventDefault();
+                    if (padBank !== 'A') return;
+                    const step = state.page * MPD_PADS + slot;
+                    setLockedStep((current) => (current === step ? null : step));
+                    report('screen', lockedStep === step
+                      ? t('P-Lock terminado', 'P-Lock done')
+                      : t(`Paso ${step + 1} mantenido: gira una perilla del Ctrl Bank A para fijar su valor solo aquí`, `Step ${step + 1} held: turn a Ctrl Bank A knob to lock its value on this step only`), `pad-${pad}`);
+                  }}
                   onPointerUp={() => releaseScreenPad(pad)} onPointerCancel={() => releaseScreenPad(pad)}
                   onLostPointerCapture={() => releaseScreenPad(pad)}
                   onKeyDown={(event) => {
@@ -662,6 +704,11 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
             <Circle size={13} /> REC
           </button>
           <span className="mono">{state.global.tempo} BPM · swing {state.global.swing <= 50 ? 'off' : `${state.global.swing}%`} · {state.global.length} {t('pasos', 'steps')}</span>
+          <label className="mpd-volume mono">
+            {t('Volumen', 'Volume')}
+            <input type="range" min={0} max={100} value={Math.round(state.global.volume * 100)}
+              onChange={(event) => setState({ ...live.current, global: { ...live.current.global, volume: Number(event.target.value) / 100 } })} />
+          </label>
         </div>
         <div className="lab-control-row" role="group" aria-label={t('Funciones', 'Functions')}>
           <button type="button" className="btn btn-sm" onClick={tap}>TAP TEMPO</button>
@@ -676,12 +723,26 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
         </div>
         <div className="chip-row" role="group" aria-label={t('Patrones', 'Patterns')}>
           {Array.from({ length: MPD_PATTERNS }, (_, pattern) => (
-            <button key={pattern} type="button" className={`chip ${state.pattern === pattern ? 'active' : ''}`}
-              aria-pressed={state.pattern === pattern} onClick={() => setState({ ...live.current, pattern })}>
+            <button key={pattern} type="button" className={`chip ${state.pattern === pattern ? 'active' : ''} ${state.chain.includes(pattern) ? 'mpd-in-chain' : ''}`}
+              aria-pressed={state.pattern === pattern}
+              title={t('Mayús + clic: añadir a la cadena', 'Shift + click: add to the chain')}
+              onClick={(event) => {
+                const current = live.current;
+                if (event.shiftKey) {
+                  const chain = current.chain.length ? [...current.chain, pattern] : [current.pattern, pattern];
+                  setState({ ...current, chain: chain.slice(0, 32) });
+                } else setState({ ...current, pattern, chain: [] });
+              }}>
               {t('Patrón', 'Pattern')} {pattern + 1}{patternHasNotes(state.patterns[pattern]) ? ' ●' : ''}
             </button>
           ))}
         </div>
+        {state.chain.length > 1 && (
+          <div className="lab-control-row mono" role="status">
+            {t('Cadena', 'Chain')}: {state.chain.map((p) => p + 1).join(' → ')}
+            <button type="button" className="btn btn-sm" onClick={() => setState({ ...live.current, chain: [] })}>{t('Quitar cadena', 'Clear chain')}</button>
+          </div>
+        )}
         <div className="chip-row" role="group" aria-label={t('Páginas de pasos', 'Step pages')}>
           {Array.from({ length: MPD_PAGES }, (_, page) => {
             const first = page * MPD_PADS;
@@ -708,7 +769,7 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
                 const column = state.page * MPD_PADS + offset;
                 return (
                 <button key={column} type="button" role="gridcell"
-                  className={`mpd-cell ${step.on ? 'is-on' : ''} ${playhead === column ? 'is-playhead' : ''} ${column >= state.global.length ? 'is-out' : ''}`}
+                  className={`mpd-cell ${step.on ? 'is-on' : ''} ${step.locks ? 'has-locks' : ''} ${playhead === column ? 'is-playhead' : ''} ${column >= state.global.length ? 'is-out' : ''}`}
                   aria-label={`${t(track.es, track.en)} · ${t('paso', 'step')} ${column + 1}${step.on && index === SYNTH_TRACK ? ` · ${noteName(step.note)}` : ''}`}
                   aria-pressed={step.on}
                   onClick={() => setState(toggleStep({ ...live.current, track: index }, column))}>
@@ -730,8 +791,10 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
             'Pad Bank A: the 16 pads are 16 steps of the selected sound, read like text: step 1 is the top-left pad. Active steps light up and the cursor runs through the pattern. On the synth, each step stores the note picked in Bank B.')}</li>
           <li>{t('Pad Bank C: la fila de arriba elige la página de pasos (1–16, 17–32, 33–48, 49–64), hasta 64 pasos. Las dos filas del medio cambian de patrón (1–8). La de abajo reproduce, graba, silencia el sonido elegido y copia la página en la siguiente. Al elegir una página, el patrón se alarga hasta incluirla; acórtalo con Pasos (Ctrl Bank B).',
             'Pad Bank C: the top row picks the step page (1–16, 17–32, 33–48, 49–64), up to 64 steps. The two middle rows switch patterns (1–8). The bottom row plays, records, mutes the selected sound and copies the page onto the next one. Picking a page lengthens the pattern to include it; shorten it with Steps (Ctrl Bank B).')}</li>
-          <li>{t('Ctrl Bank A ajusta el sonido elegido, B el groove (tempo, swing, pasos y delay) y C el sinte.',
-            'Ctrl Bank A shapes the selected sound, B the groove (tempo, swing, steps and delay) and C the synth.')}</li>
+          <li>{t('Ctrl Bank A ajusta el sonido elegido, B el groove (tempo, swing, pasos, delay y drive) y C el sinte.',
+            'Ctrl Bank A shapes the selected sound, B the groove (tempo, swing, steps, delay and drive) and C the synth.')}</li>
+          <li>{t('Flujo rápido tipo Pocket Operator: la perilla 1 del Ctrl Bank A (Sonido) cambia de sonido sin salir del Pad Bank A, así escribes bombo, caja y hats seguidos solo con los pads de pasos. Mantén un pad de paso y gira una perilla del Ctrl Bank A para fijar ese valor solo en ese paso (P-Lock; en pantalla, clic derecho sobre el pad). En el Pad Bank C, mantén un pad de patrón y toca otros para encadenarlos (en pantalla, Mayús + clic).',
+            'Fast Pocket Operator-style flow: knob 1 of Ctrl Bank A (Sound) switches sounds without leaving Pad Bank A, so you write kick, snare and hats in a row with the step pads alone. Hold a step pad and turn a Ctrl Bank A knob to lock that value on that step only (P-Lock; on screen, right-click the pad). In Pad Bank C, hold a pattern pad and hit others to chain them (on screen, Shift + click).')}</li>
           <li>{t('Los botones PAD BANK y CTRL BANK del MPD218 no avisan a la web de qué banco está activo, así que la web cambia de banco con el primer pad o perilla que toques en el nuevo banco. Si la barra de arriba muestra «sin asignar» o una nota que no esperas, usa Aprender pads y Aprender perillas.',
             'The MPD218’s PAD BANK and CTRL BANK buttons do not tell the web which bank is active, so the web switches bank with the first pad or knob you touch in the new bank. If the bar above shows “unmapped” or an unexpected note, use Learn pads and Learn knobs.')}</li>
           <li>{t('LEDs (experimental): la web envía notas al MPD218 para encender sus pads. Akai no documenta esta función; pulsa Probar LEDs y comprueba si se encienden en orden.',

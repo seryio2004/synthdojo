@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadCore } from './load-core.mjs';
 const {
   MPD_DEFAULT_MAP, MPD_KNOB_BANKS, SYNTH_TRACK, learnMpdPad, migrateMpdMap, mpdPadNote, clearPattern, clearTrack, createMpdState, detectMpd218, duplicatePattern,
-  isValidMpdMap, mpdKnobFromCc, mpdLeds, mpdPadFromNote, padSlot, parseMpdState, pressMpdPad, randomizeTrack, setMpdKnob,
+  isValidMpdMap, mpdKnobFromCc, mpdKnobNorm, nextChainPattern, mpdLeds, mpdPadFromNote, padSlot, parseMpdState, pressMpdPad, randomizeTrack, setMpdKnob,
   synthPadNote,
 } = loadCore('mpd218');
 const idle = { playing: false, recordStep: null };
@@ -160,8 +160,11 @@ test('Bank C patterns, transport and screen functions', () => {
 test('knob banks cover 18 parameters with stepped controls', () => {
   assert.equal(MPD_KNOB_BANKS.flatMap((bank) => bank.knobs).length, 18);
   let state = createMpdState();
-  state = setMpdKnob(state, 'A', 0, 1);
+  state = setMpdKnob(state, 'A', 1, 1);
   assert.equal(state.tracks[0].tune, 12);
+  state = setMpdKnob(state, 'A', 0, 1);
+  assert.equal(state.track, 8, 'knob 1 of Ctrl Bank A picks the sound like SOUND on a Pocket Operator');
+  state = setMpdKnob(state, 'A', 0, 0);
   state = setMpdKnob(state, 'B', 0, 0.5);
   assert.equal(state.global.tempo, 130);
   state = setMpdKnob(state, 'B', 1, 1);
@@ -193,4 +196,31 @@ test('saved state round-trips and rejects broken data', () => {
   assert.equal(parseMpdState('{"patterns": []}'), null);
   assert.equal(parseMpdState('nope'), null);
   assert.equal(parseMpdState(null), null);
+});
+
+test('Pocket Operator flow: P-Locks on a held step and pattern chains', () => {
+  let state = createMpdState();
+  // Hold step 3 and turn Tune (Ctrl Bank A knob 2): only that step changes.
+  state = setMpdKnob(state, 'A', 1, 1, 2);
+  assert.equal(state.patterns[0][0][2].locks.tune, 12);
+  assert.equal(state.patterns[0][0][2].on, true, 'a lock on an empty step adds the trig');
+  assert.equal(state.tracks[0].tune, 0);
+  assert.equal(mpdKnobNorm(state, 'A', 1, 2), 1);
+  assert.equal(mpdKnobNorm(state, 'A', 1, null), 0.5);
+  // The Sound knob is not lockable: it always selects the sound.
+  state = setMpdKnob(state, 'A', 0, 1, 2);
+  assert.equal(state.track, 8);
+
+  // Bank C: hold pattern 1 (slot 4) and hit pattern 3 (slot 6) → chain 1 → 3.
+  const p1 = pad(4);
+  state = pressMpdPad(state, 'C', p1, 100, idle).state;
+  assert.deepEqual(state.chain, []);
+  state = pressMpdPad(state, 'C', pad(6), 100, { ...idle, held: [p1] }).state;
+  assert.deepEqual(state.chain, [0, 2]);
+  state = pressMpdPad(state, 'C', pad(5), 100, { ...idle, held: [p1] }).state;
+  assert.deepEqual(state.chain, [0, 2, 1]);
+  assert.equal(nextChainPattern(state), 2);
+  assert.equal(nextChainPattern({ ...state, pattern: 1 }), 0);
+  state = pressMpdPad(state, 'C', pad(7), 100, idle).state;
+  assert.deepEqual([state.pattern, state.chain], [3, []], 'a single pattern pad clears the chain');
 });

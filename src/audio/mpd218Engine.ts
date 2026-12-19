@@ -1,4 +1,4 @@
-import { MPD_TRACKS, SYNTH_ROOT, SYNTH_TRACK, type MpdState, type MpdTrackParams } from '../core/mpd218';
+import { MPD_MAX_STEPS, MPD_TRACKS, SYNTH_ROOT, SYNTH_TRACK, nextChainPattern, type MpdState, type MpdTrackParams } from '../core/mpd218';
 
 const LOOKAHEAD = 0.12;
 const TICK_MS = 25;
@@ -22,6 +22,7 @@ class Mpd218Engine {
   private scheduled: { step: number; time: number }[] = [];
   private getState: (() => MpdState) | null = null;
   private onStep: ((step: number | null) => void) | null = null;
+  private onPattern: ((pattern: number) => void) | null = null;
   private visualTimers: number[] = [];
 
   private context() {
@@ -157,11 +158,11 @@ class Mpd218Engine {
   }
 
   /** Plays one sound now or at an AudioContext time. */
-  trigger(state: MpdState, track: number, note: number, velocity: number, at?: number, gate?: number) {
+  trigger(state: MpdState, track: number, note: number, velocity: number, at?: number, gate?: number, locks?: Partial<MpdTrackParams>) {
     const ctx = this.context();
     const time = Math.max(at ?? ctx.currentTime, ctx.currentTime);
     if (at === undefined) this.applyGlobal(state, time);
-    const params = state.tracks[track];
+    const params = locks ? { ...state.tracks[track], ...locks } : state.tracks[track];
     const ratio = 2 ** (params.tune / 12);
     const cutoff = 120 * 150 ** params.tone;
     const id = MPD_TRACKS[track]?.id;
@@ -314,11 +315,12 @@ class Mpd218Engine {
     return this.timer !== null;
   }
 
-  start(getState: () => MpdState, onStep: (step: number | null) => void) {
+  start(getState: () => MpdState, onStep: (step: number | null) => void, onPattern?: (pattern: number) => void) {
     if (this.timer !== null) return;
     const ctx = this.context();
     this.getState = getState;
     this.onStep = onStep;
+    this.onPattern = onPattern ?? null;
     this.step = 0;
     this.scheduled = [];
     this.nextTime = ctx.currentTime + 0.06;
@@ -349,7 +351,7 @@ class Mpd218Engine {
       pattern.forEach((steps, track) => {
         const current = steps[step];
         if (current?.on && !state.mutes[track]) {
-          this.trigger(state, track, current.note, current.velocity, time, track === SYNTH_TRACK ? stepLength * 0.85 : undefined);
+          this.trigger(state, track, current.note, current.velocity, time, track === SYNTH_TRACK ? stepLength * 0.85 : undefined, current.locks);
         }
       });
       this.scheduled.push({ step, time });
@@ -361,7 +363,12 @@ class Mpd218Engine {
       }, delay));
       const swing = state.global.swing / 100;
       this.nextTime += 2 * stepLength * (step % 2 === 0 ? swing : 1 - swing);
-      this.step = (step + 1) % Math.max(1, Math.min(16, state.global.length));
+      this.step = (step + 1) % Math.max(1, Math.min(MPD_MAX_STEPS, state.global.length));
+      if (this.step === 0) {
+        // Fin del patrón: sigue la cadena (PATTERN + varios patrones, como en un Pocket Operator).
+        const next = nextChainPattern(state);
+        if (next !== null) this.onPattern?.(next);
+      }
     }
   }
 

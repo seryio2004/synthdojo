@@ -130,3 +130,25 @@ test('grabación en vivo: tocar con LIVE REC escribe en el paso que suena', () =
   s = po.pressKey(s, 6, 11).state;
   assert.deepEqual(pat(s).tracks[6].steps[11].notes, [0]);
 });
+
+test('acciones directas del port MPD218: FX mantenido, sonido, patrón, BPM, volumen y P-Lock', () => {
+  let s = { ...po.toggleWrite(po.createPoState('po-12')), playing: true };
+  s = po.setPunchFx(s, 8, 3);
+  assert.equal(s.activeFx, 8);
+  assert.equal(po.poPattern(s).fx[3], 8);
+  s = po.setPunchFx(s, null);
+  assert.equal(s.activeFx, null);
+  s = po.selectSoundDirect(s, 6);
+  assert.equal(s.sound, 6);
+  s = po.selectPatternDirect(s, 4);
+  assert.deepEqual([s.current, s.chain], [4, [4]]);
+  assert.equal(po.setBpmDirect(s, 300).bpm, 200);
+  assert.equal(po.setVolumeDirect(s, 0).volume, 1);
+  s = po.turnKnobOnStep(s, 'a', 90, 5);
+  assert.equal(po.poPattern(s).tracks[6].steps[5].a, 90);
+  // En PO-14/16 el banco C elige estilos y soltar el pad no lo quita.
+  let sub = po.setPunchFx(po.createPoState('po-14'), 3);
+  assert.equal(sub.style, 3);
+  sub = po.setPunchFx(sub, null);
+  assert.equal(sub.style, 3);
+});

@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Circle, Mic, Play, RotateCcw, Square, Target } from 'lucide-react';
+import { CheckCircle2, Circle, Mic, Play, RotateCcw, Square, Target, Usb } from 'lucide-react';
 import { PocketOperatorEngine, type PoEngineCallbacks } from '../../audio/pocketOperatorEngine';
 import { useI18n } from '../../core/i18n';
+import { useMpd218Midi, type MpdMidiEvent } from '../../audio/useMpd218Midi';
+import { padSlot } from '../../core/mpd218';
 import {
   PO_BPM_PRESETS,
   PO_FX_NAMES,
   PO_MISSIONS,
   PO_MODELS,
+  PO_MPD_BANK_B,
+  PO_MPD_KNOBS,
   PO_SCALES,
   PO_STYLE_NAMES,
   advanceChain,
@@ -20,10 +24,16 @@ import {
   poSoundDef,
   pressKey,
   pressModeButton,
+  selectPatternDirect,
+  selectSoundDirect,
+  setBpmDirect,
+  setPunchFx,
+  setVolumeDirect,
   toggleLiveRec,
   togglePlay,
   toggleWrite,
   turnKnob,
+  turnKnobOnStep,
   type PoKnob,
   type PoMode,
   type PoModelId,
@@ -56,6 +66,8 @@ export type PocketOperatorController = {
     knob: (which: PoKnob, value: number) => void;
     reset: () => void;
     selectSound: (i: number) => void;
+    /** Aplica cualquier acción pura con el paso que suena (controladores externos). */
+    run: (fn: (s: PoState, playStep: number | null) => PoState) => void;
   };
 };
 
@@ -206,6 +218,7 @@ export function usePocketOperatorSimulator(enabled: boolean, modelId: PoModelId)
       write: () => dispatch(toggleWrite),
       liveRec: () => dispatch(toggleLiveRec),
       knob: (which, value) => dispatch((s) => turnKnob(s, which, value, playheadRef.current)),
+      run: (fn) => dispatch((s) => fn(s, playheadRef.current)),
       selectSound: (i) => {
         const r = pressKey({ ...ref.current, mode: 'SOUND' }, i, playheadRef.current);
         commit(r.state);
@@ -665,6 +678,103 @@ export function PocketOperatorBench({ imageUrl, ctrl }: { imageUrl: string; ctrl
 // Panel lateral
 // ---------------------------------------------------------------------------
 
+/** Akai MPD218 como controlador del Pocket Operator (pads, bancos y perillas). */
+function MpdPort({ ctrl }: { ctrl: PocketOperatorController }) {
+  const { t } = useI18n();
+  const { actions, state: s } = ctrl;
+  const heldA = useRef<number[]>([]);
+  const heldFx = useRef<number | null>(null);
+  const [last, setLast] = useState<string | null>(null);
+  const model = poModel(s);
+
+  const onEvent = (ev: MpdMidiEvent) => {
+    if (ev.kind === 'unmapped') {
+      setLast(`${ev.text} · ${t('sin asignar', 'unmapped')}`);
+      return;
+    }
+    if (ev.kind === 'pad') {
+      const slot = padSlot(ev.pad);
+      if (ev.bank === 'A') {
+        if (ev.on) {
+          heldA.current = [...heldA.current.filter((x) => x !== slot), slot];
+          actions.key(slot);
+          setLast(`PAD A · ${t('tecla', 'key')} ${slot + 1}`);
+        } else heldA.current = heldA.current.filter((x) => x !== slot);
+        return;
+      }
+      if (ev.bank === 'B') {
+        if (!ev.on) return;
+        if (slot < 8) {
+          const fn = PO_MPD_BANK_B[slot];
+          if (fn === 'PLAY') actions.play();
+          else if (fn === 'WRITE') actions.write();
+          else if (fn === 'LIVE REC') actions.liveRec();
+          else actions.mode(fn);
+          setLast(`PAD B · ${fn === 'SPECIAL' ? model.special.toUpperCase() : fn === 'FX' && model.fxButton === 'style' ? 'STYLE' : fn}`);
+        } else {
+          actions.run((st) => selectPatternDirect(st, slot - 8));
+          setLast(`PAD B · PATTERN ${slot - 7}`);
+        }
+        return;
+      }
+      // Pad Bank C: Punch-in FX mientras el pad está pulsado.
+      if (ev.on) {
+        heldFx.current = slot;
+        actions.run((st, step) => setPunchFx(st, slot, step));
+        setLast(`PAD C · ${model.fxButton === 'style' ? `STYLE ${PO_STYLE_NAMES[slot]}` : `FX ${PO_FX_NAMES[slot]}`}`);
+      } else if (heldFx.current === slot) {
+        heldFx.current = null;
+        actions.run((st, step) => setPunchFx(st, null, step));
+      }
+      return;
+    }
+    const v = ev.value;
+    const knob = PO_MPD_KNOBS[ev.knob];
+    if (knob === 'A' || knob === 'B') {
+      const which = knob === 'A' ? 'a' : 'b';
+      const value = Math.round((v / 127) * 100);
+      const step = heldA.current[0];
+      if (step !== undefined && s.write) actions.run((st) => turnKnobOnStep(st, which, value, step));
+      else actions.knob(which, value);
+    } else if (knob === 'SOUND') actions.run((st) => selectSoundDirect(st, Math.round((v / 127) * 15)));
+    else if (knob === 'PATTERN') actions.run((st) => selectPatternDirect(st, Math.round((v / 127) * 15)));
+    else if (knob === 'BPM') actions.run((st) => setBpmDirect(st, 60 + (v / 127) * 140));
+    else actions.run((st) => setVolumeDirect(st, 1 + Math.round((v / 127) * 15)));
+    setLast(`K${ev.knob + 1} · ${knob} = ${v}`);
+  };
+
+  const mpd = useMpd218Midi(onEvent);
+
+  return (
+    <section className="po-mpd">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <span className="legend"><Usb size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />{t('Port Akai MPD218', 'Akai MPD218 port')}</span>
+        {mpd.status === 'ready' ? (
+          <span className={`po-mpd-status ${mpd.device ? 'is-on' : ''}`}>{mpd.device ?? t('MIDI listo · conecta el MPD218', 'MIDI ready · plug in the MPD218')}</span>
+        ) : (
+          <button type="button" className="btn btn-sm" onClick={() => void mpd.connect()} disabled={mpd.status === 'unavailable' || mpd.status === 'connecting'}>
+            {mpd.status === 'unavailable' ? t('Web MIDI no disponible', 'Web MIDI unavailable') : t('Conectar MPD218', 'Connect MPD218')}
+          </button>
+        )}
+      </div>
+      {mpd.error && <small role="alert">{mpd.error}</small>}
+      {last && <small className="mono po-mpd-last">{last}</small>}
+      <table className="po-mpd-map mono">
+        <tbody>
+          <tr><th>PAD A</th><td>{t('Teclas 1–16 (pasos, notas, sonidos…). Mantén un pad en WRITE y gira K1/K2 = P-Lock', 'Keys 1–16 (steps, notes, sounds…). Hold a pad in WRITE and turn K1/K2 = P-Lock')}</td></tr>
+          <tr><th>PAD B</th><td>{PO_MPD_BANK_B.map((b) => (b === 'SPECIAL' ? model.special.toUpperCase() : b === 'FX' && model.fxButton === 'style' ? 'STYLE' : b)).join(' · ')} · {t('fila 3–4: patrones 1–8', 'rows 3–4: patterns 1–8')}</td></tr>
+          <tr><th>PAD C</th><td>{model.fxButton === 'style' ? t('16 estilos (STYLE + tecla)', '16 styles (STYLE + key)') : t('16 Punch-in FX mientras mantienes el pad (16 = quitar)', '16 Punch-in FX while you hold the pad (16 = off)')}</td></tr>
+          <tr><th>K1–K6</th><td>A · B · SOUND · PATTERN · BPM · VOLUME</td></tr>
+        </tbody>
+      </table>
+      <small>{t(
+        'Usa el mapa de pads y perillas del groovebox MPD218 del Laboratorio (Aprender pads/perillas allí si tu MPD218 no usa el programa de fábrica).',
+        'Uses the pad and knob map from the Lab’s MPD218 groovebox (run Learn pads/knobs there if your MPD218 is not on the factory program).',
+      )}</small>
+    </section>
+  );
+}
+
 export function PocketOperatorPanel({ ctrl }: { ctrl: PocketOperatorController }) {
   const { locale, t } = useI18n();
   const { state: s, playhead, flashes, recording, recLevel, recError, actions } = ctrl;
@@ -699,6 +809,8 @@ export function PocketOperatorPanel({ ctrl }: { ctrl: PocketOperatorController }
         </div>
       )}
       {recError && <small role="alert">{t('No se pudo abrir el micrófono:', 'Could not open the microphone:')} {recError}</small>}
+
+      <MpdPort ctrl={ctrl} />
 
       <div>
         <span className="legend">{t('Sonidos (SOUND + tecla)', 'Sounds (SOUND + key)')}</span>

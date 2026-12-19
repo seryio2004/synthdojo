@@ -618,3 +618,54 @@ export const PO_MISSIONS: readonly PoMission[] = [
     check: (s) => s.chain.length >= 2 && s.chain.includes(1),
   },
 ];
+
+// ---------------------------------------------------------------------------
+// Acciones directas (controlador externo: Akai MPD218)
+// ---------------------------------------------------------------------------
+
+/** Punch-in FX momentáneo (pad mantenido). Con WRITE + PLAY queda grabado en el paso. */
+export function setPunchFx(s: PoState, fx: number | null, playStep: number | null = null): PoState {
+  const model = poModel(s);
+  if (model.fxButton === 'style') return fx === null ? s : lcd({ ...s, style: fx }, `STYLE ${PO_STYLE_NAMES[fx]}`, String(fx + 1));
+  const activeFx = fx === null || fx === 15 ? null : fx;
+  let next: PoState = { ...s, activeFx };
+  if (s.write && s.playing && playStep !== null && fx !== null) {
+    next = { ...next, patterns: next.patterns.map((p, i) => (i === s.current ? { ...p, fx: p.fx.map((f, j) => (j === playStep ? activeFx : f)) } : p)) };
+  }
+  return activeFx === null ? lcd(next, 'FX OFF') : lcd(next, `FX ${PO_FX_NAMES[activeFx]}`, String(activeFx + 1));
+}
+
+export function selectSoundDirect(s: PoState, sound: number): PoState {
+  const k = clamp(sound, 0, 15);
+  if (k === s.sound) return s;
+  return lcd({ ...s, sound: k, heldStep: null }, `SOUND ${k + 1} ${poModel(s).sounds[k].name}`, String(k + 1));
+}
+
+export function selectPatternDirect(s: PoState, pattern: number): PoState {
+  const k = clamp(pattern, 0, 15);
+  if (k === s.current && s.chain.length <= 1) return s;
+  return lcd({ ...s, current: k, chain: [k], chainPos: 0, heldStep: null }, `PATTERN ${k + 1}`, String(k + 1));
+}
+
+export function setBpmDirect(s: PoState, bpm: number): PoState {
+  const v = clamp(bpm, 60, 200);
+  return v === s.bpm ? s : lcd({ ...s, bpm: v }, `BPM ${v}`, String(v));
+}
+
+export function setVolumeDirect(s: PoState, volume: number): PoState {
+  const v = clamp(volume, 1, 16);
+  return v === s.volume ? s : lcd({ ...s, volume: v }, `VOLUME ${v}`, String(v));
+}
+
+/** Gira un knob con un paso concreto mantenido (pad físico pulsado en WRITE). */
+export function turnKnobOnStep(s: PoState, knob: PoKnob, value: number, step: number): PoState {
+  return turnKnob({ ...s, heldStep: step }, knob, value);
+}
+
+/**
+ * Mapa del MPD218 en modo Pocket Operator (slot = orden de lectura, 0 = pad de arriba a la izquierda):
+ * Pad Bank A = teclas 1–16 · Pad Bank B = botones del PO + patrones 1–8 · Pad Bank C = 16 Punch-in FX
+ * mantenidos · perillas 1–6 = A, B, SOUND, PATTERN, BPM, VOLUME.
+ */
+export const PO_MPD_BANK_B = ['SOUND', 'PATTERN', 'BPM', 'SPECIAL', 'FX', 'PLAY', 'WRITE', 'LIVE REC'] as const;
+export const PO_MPD_KNOBS = ['A', 'B', 'SOUND', 'PATTERN', 'BPM', 'VOLUME'] as const;
