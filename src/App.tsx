@@ -54,6 +54,14 @@ export default function App() {
   const currentVersion = latestRelease(RELEASES)?.version ?? '0.2.0';
 
   useEffect(() => {
+    // The shared patch is loaded once: drop it from the URL so a reload keeps the Lab's later changes.
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('patch')) return;
+    url.searchParams.delete('patch');
+    window.history.replaceState(window.history.state, '', url);
+  }, []);
+
+  useEffect(() => {
     document.documentElement.setAttribute('data-theme', state.theme);
     document.documentElement.lang = state.locale;
     saveDojoState(state);

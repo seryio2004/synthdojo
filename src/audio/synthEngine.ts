@@ -23,7 +23,8 @@ function makeDriveCurve(amount: number): Float32Array<ArrayBuffer> {
   return curve;
 }
 
-type NoteSource = 'keyboard' | 'sequencer' | 'midi' | 'midi-simulator' | 'midi-simulator-keys';
+/** `phrase` is the A/B reference playback, kept apart from 'keyboard' so neither cuts the other's notes. */
+type NoteSource = 'keyboard' | 'phrase' | 'sequencer' | 'midi' | 'midi-simulator' | 'midi-simulator-keys';
 
 function respondsToMidiPitchBend(source: NoteSource) {
   return source === 'midi' || source === 'midi-simulator' || source === 'midi-simulator-keys';
@@ -37,6 +38,8 @@ type ActiveVoice = {
   subGain: GainNode;
   filter: BiquadFilterNode;
   ampGain: GainNode;
+  /** Unity gain after the envelope that the amp LFO modulates, so tremolo never outlives the release or turns negative. */
+  tremolo: GainNode;
   lfo: OscillatorNode;
   lfoGain: GainNode;
   midi: number;
@@ -209,17 +212,21 @@ class SynthEngine {
     subGain.connect(filter);
 
     filter.connect(ampGain);
+    const tremolo = ctx.createGain();
+    tremolo.gain.value = 1;
+    ampGain.connect(tremolo);
     const velocityGain = velocity < 1 ? ctx.createGain() : undefined;
     if (velocityGain) {
       velocityGain.gain.value = velocity;
-      ampGain.connect(velocityGain);
+      tremolo.connect(velocityGain);
       velocityGain.connect(this.driveNode!);
     } else {
-      ampGain.connect(this.driveNode!);
+      tremolo.connect(this.driveNode!);
     }
 
     osc1.onended = () => {
       ampGain.disconnect();
+      tremolo.disconnect();
       velocityGain?.disconnect();
     };
     osc1.start(now);
@@ -235,6 +242,7 @@ class SynthEngine {
       subGain,
       filter,
       ampGain,
+      tremolo,
       lfo,
       lfoGain,
       midi,
@@ -259,7 +267,7 @@ class SynthEngine {
         voice.lfoGain.connect(voice.osc2.detune);
         break;
       case 'amp':
-        voice.lfoGain.connect(voice.ampGain.gain);
+        voice.lfoGain.connect(voice.tremolo.gain);
         break;
     }
   }
@@ -332,7 +340,7 @@ class SynthEngine {
   public stopPhrase() {
     this.phraseTimers.forEach((id) => window.clearTimeout(id));
     this.phraseTimers = [];
-    this.allNotesOff('keyboard');
+    this.allNotesOff('phrase');
   }
 
   public allNotesOff(source?: NoteSource) {
@@ -352,17 +360,17 @@ class SynthEngine {
       maxEndMs = Math.max(maxEndMs, endMs + Math.round(patch.release * 1000));
 
       const tOn = window.setTimeout(() => {
-        this.noteOn(n.midi, patch);
+        this.noteOn(n.midi, patch, 'phrase');
       }, startMs);
       const tOff = window.setTimeout(() => {
-        this.noteOff(n.midi, patch.release);
+        this.noteOff(n.midi, patch.release, 'phrase');
       }, endMs);
 
       this.phraseTimers.push(tOn, tOff);
     });
 
     if (onComplete) {
-      const tDone = window.setTimeout(onComplete, Math.min(maxEndMs + 120, 4500));
+      const tDone = window.setTimeout(onComplete, maxEndMs + 120);
       this.phraseTimers.push(tDone);
     }
   }

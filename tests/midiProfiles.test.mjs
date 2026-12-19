@@ -129,10 +129,21 @@ test('parses notes, zero velocity, CC on all channels, and 14-bit pitch bend', (
   for (const invalid of [[], [0x90, 60], [0xf8], [0xc0, 1, 0], [0xb0, 128, 0], [0x90, 60, -1], [0x90, 60, 0.5]]) assert.equal(parseMidiMessage(invalid), null);
 });
 
+/** Fake MIDIInput with an event-listener port, like the browser's. */
+function fakeInput(name) {
+  const listeners = new Set();
+  return {
+    name, state: 'connected', listeners,
+    addEventListener(type, listener) { if (type === 'midimessage') listeners.add(listener); },
+    removeEventListener(type, listener) { if (type === 'midimessage') listeners.delete(listener); },
+    emit(bytes) { listeners.forEach((listener) => listener({ data: new Uint8Array(bytes) })); },
+  };
+}
+
 test('input listener delivers CC and releases shared notes on disconnect and cleanup', () => {
   const { listenToMidiInputs } = loadCore('../audio/useWebMidi');
-  const a = { name: 'MPK Mini Mk2', state: 'connected', onmidimessage: null };
-  const b = { name: 'Other', state: 'connected', onmidimessage: null };
+  const a = fakeInput('MPK Mini Mk2');
+  const b = fakeInput('Other');
   let sync;
   const access = {
     inputs: new Map([['a', a], ['b', b]]),
@@ -142,7 +153,7 @@ test('input listener delivers CC and releases shared notes on disconnect and cle
   const notesOn = [], notesOff = [], messages = [];
   let devices;
   const cleanup = listenToMidiInputs(access, (names) => { devices = names; }, (note) => notesOn.push(note), (note) => notesOff.push(note), (msg, device) => messages.push([msg, device]));
-  const send = (input, bytes) => input.onmidimessage({ data: new Uint8Array(bytes) });
+  const send = (input, bytes) => input.emit(bytes);
   assert.deepEqual(devices, ['MPK Mini Mk2', 'Other']);
   send(a, [0x90, 60, 100]);
   send(b, [0x91, 60, 100]);
@@ -151,20 +162,23 @@ test('input listener delivers CC and releases shared notes on disconnect and cle
   assert.equal(messages.at(-1)[1], 'MPK Mini Mk2');
   a.state = 'disconnected';
   sync();
-  assert.equal(a.onmidimessage, null);
+  assert.equal(a.listeners.size, 0);
   assert.deepEqual(notesOff, []);
   send(b, [0x91, 60, 0]);
   assert.deepEqual(notesOff, [60]);
   send(b, [0x90, 67, 100]);
+  const other = () => {};
+  b.addEventListener('midimessage', other);
   cleanup();
   assert.deepEqual(notesOn, [60, 60, 67]);
   assert.deepEqual(notesOff, [60, 67]);
-  assert.equal(b.onmidimessage, null);
+  // Another listener on the same port (the MPD218 groovebox) survives the Lab's cleanup.
+  assert.deepEqual([...b.listeners], [other]);
 });
 
 test('consumed pad notes reach the sequencer without starting or releasing synth voices', () => {
   const { listenToMidiInputs } = loadCore('../audio/useWebMidi');
-  const input = { name: 'MPK Mini Mk2', state: 'connected', onmidimessage: null };
+  const input = fakeInput('MPK Mini Mk2');
   const access = { inputs: new Map([['input', input]]), addEventListener() {}, removeEventListener() {} };
   const notesOn = [], notesOff = [], steps = [];
   const cleanup = listenToMidiInputs(access, () => {}, (...args) => notesOn.push(args), (note) => notesOff.push(note), (message) => {
@@ -174,7 +188,7 @@ test('consumed pad notes reach the sequencer without starting or releasing synth
     steps.push(step);
     return true;
   });
-  const send = (data) => input.onmidimessage({ data: new Uint8Array(data) });
+  const send = (data) => input.emit(data);
   send([0x90, 36, 90]);
   send([0x99, 36, 127]);
   send([0x89, 36, 0]);

@@ -5,8 +5,8 @@ const TICK_MS = 25;
 const DELAY_STEPS = [1, 2, 3, 4];
 
 /** Web Audio groovebox voices and lookahead sequencer for the MPD218 section. */
-class Mpd218Engine {
-  private ctx: AudioContext | null = null;
+export class Mpd218Engine {
+  private ctx: BaseAudioContext | null = null;
   private master: GainNode | null = null;
   private delay: DelayNode | null = null;
   private delaySend: GainNode | null = null;
@@ -24,40 +24,51 @@ class Mpd218Engine {
   private onStep: ((step: number | null) => void) | null = null;
   private onPattern: ((pattern: number) => void) | null = null;
   private visualTimers: number[] = [];
+  /** True for the engine's own realtime AudioContext; an injected OfflineAudioContext must not be resumed before rendering. */
+  private realtime = false;
+
+  constructor(ctx?: BaseAudioContext) {
+    if (ctx) this.initContext(ctx);
+  }
+
+  private initContext(ctx: BaseAudioContext) {
+    this.ctx = ctx;
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -12;
+    compressor.ratio.value = 4;
+    this.master = ctx.createGain();
+    this.master.connect(compressor);
+    compressor.connect(ctx.destination);
+
+    this.delaySend = ctx.createGain();
+    this.delay = ctx.createDelay(2);
+    const feedback = ctx.createGain();
+    feedback.gain.value = 0.38;
+    const damp = ctx.createBiquadFilter();
+    damp.type = 'lowpass';
+    damp.frequency.value = 3500;
+    this.master.connect(this.delaySend);
+    this.delaySend.connect(this.delay);
+    this.delay.connect(damp);
+    damp.connect(feedback);
+    feedback.connect(this.delay);
+    damp.connect(compressor);
+
+    const length = Math.floor(ctx.sampleRate * 1.2);
+    this.noise = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = this.noise.getChannelData(0);
+    for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
+  }
 
   private context() {
     if (!this.ctx) {
       const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new Ctx();
-      this.ctx = ctx;
-      const compressor = ctx.createDynamicsCompressor();
-      compressor.threshold.value = -12;
-      compressor.ratio.value = 4;
-      this.master = ctx.createGain();
-      this.master.connect(compressor);
-      compressor.connect(ctx.destination);
-
-      this.delaySend = ctx.createGain();
-      this.delay = ctx.createDelay(2);
-      const feedback = ctx.createGain();
-      feedback.gain.value = 0.38;
-      const damp = ctx.createBiquadFilter();
-      damp.type = 'lowpass';
-      damp.frequency.value = 3500;
-      this.master.connect(this.delaySend);
-      this.delaySend.connect(this.delay);
-      this.delay.connect(damp);
-      damp.connect(feedback);
-      feedback.connect(this.delay);
-      damp.connect(compressor);
-
-      const length = Math.floor(ctx.sampleRate * 1.2);
-      this.noise = ctx.createBuffer(1, length, ctx.sampleRate);
-      const data = this.noise.getChannelData(0);
-      for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
+      this.initContext(new Ctx());
+      this.realtime = true;
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
-    return this.ctx;
+    const ctx = this.ctx!;
+    if (this.realtime && ctx.state === 'suspended') void (ctx as AudioContext).resume().catch(() => {});
+    return ctx;
   }
 
   private stepSeconds(state: MpdState) {
@@ -132,7 +143,8 @@ class Mpd218Engine {
 
   /** Decodes audio bytes (any format the browser reads) and trims the silence before the first hit. */
   async decodeSample(bytes: ArrayBuffer) {
-    const ctx = this.context();
+    // Decoding needs no running context: an offline one avoids starting audio (and the autoplay warning) on page load.
+    const ctx: BaseAudioContext = this.ctx ?? new OfflineAudioContext(1, 1, 48000);
     const decoded = await ctx.decodeAudioData(bytes.slice(0));
     const data = decoded.getChannelData(0);
     let peak = 0;
@@ -341,6 +353,11 @@ class Mpd218Engine {
     const ctx = this.ctx;
     const getState = this.getState;
     if (!ctx || !getState) return;
+    // A throttled background tab leaves the clock behind: pick up from now instead of firing every missed step at once.
+    if (this.nextTime < ctx.currentTime - 0.05) {
+      this.nextTime = ctx.currentTime + 0.02;
+      this.scheduled = [];
+    }
     while (this.nextTime < ctx.currentTime + LOOKAHEAD) {
       const state = getState();
       const time = this.nextTime;
@@ -388,6 +405,29 @@ class Mpd218Engine {
   /** Starts audio on a user gesture. */
   resume() {
     this.context();
+  }
+
+  /** Renders a single trigger into an OfflineAudioContext without touching the live context. */
+  async renderOffline(
+    state: MpdState,
+    track: number,
+    note: number,
+    velocity: number,
+    options: { duration?: number; sampleRate?: number; channels?: number; gate?: number; locks?: Partial<MpdTrackParams>; at?: number } = {},
+  ) {
+    const sampleRate = options.sampleRate ?? 48000;
+    const channels = options.channels ?? 1;
+    const duration = options.duration ?? 2;
+    const offline = new OfflineAudioContext(channels, Math.ceil(duration * sampleRate), sampleRate);
+    const engine = new Mpd218Engine(offline);
+    // Loaded samples are plain AudioBuffers, so the offline render plays them too.
+    engine.samples = new Map(this.samples);
+    engine.master!.gain.setValueAtTime(state.global.volume * 0.9, 0);
+    engine.delaySend!.gain.setValueAtTime(state.global.delayMix, 0);
+    const delayTime = engine.stepSeconds(state) * (DELAY_STEPS[state.global.delayTime] ?? 2);
+    engine.delay!.delayTime.setValueAtTime(Math.min(1.9, delayTime), 0);
+    engine.trigger(state, track, note, velocity, options.at ?? 0, options.gate, options.locks);
+    return offline.startRendering();
   }
 }
 

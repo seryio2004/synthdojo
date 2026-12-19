@@ -1145,6 +1145,8 @@ export class DigitaktAudioEngine {
     const ctx = this.ctx;
     const state = this.stateRef;
     if (!ctx || !state) return;
+    // A throttled background tab leaves the clock behind: pick up from now instead of firing every missed step at once.
+    if (this.nextStepTime < ctx.currentTime - 0.05) this.nextStepTime = ctx.currentTime + 0.02;
     while (this.nextStepTime < ctx.currentTime + 0.12) {
       const pattern = state.patterns[this.playKey] ?? state.patterns[state.current];
       if (!pattern) return;

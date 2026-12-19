@@ -1,3 +1,4 @@
+import { useWheel } from '../useWheel';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Circle, Mic, Play, RotateCcw, Square, Target } from 'lucide-react';
 import { PocketOperatorEngine, type PoEngineCallbacks } from '../../audio/pocketOperatorEngine';
@@ -481,6 +482,10 @@ function PoKey({ x, y, idx, label, tip, held, flash, color, onDown, onHold, hold
 }
 
 function PoKnobCtl({ x, y, value, label, color, onChange }: { x: number; y: number; value: number; label: string; color: string; onChange: (v: number) => void }) {
+  const wheelRef = useWheel<HTMLDivElement>((e) => {
+    e.preventDefault();
+    onChange(Math.min(100, Math.max(0, value + (e.deltaY < 0 ? 2 : -2))));
+  });
   const drag = useRef<{ y: number; x: number; v: number } | null>(null);
   const [active, setActive] = useState(false);
   const angle = -150 + (value / 100) * 300;
@@ -514,10 +519,7 @@ function PoKnobCtl({ x, y, value, label, color, onChange }: { x: number; y: numb
         drag.current = null;
         setActive(false);
       }}
-      onWheel={(e) => {
-        e.preventDefault();
-        onChange(Math.min(100, Math.max(0, value + (e.deltaY < 0 ? 2 : -2))));
-      }}
+      ref={wheelRef}
       onKeyDown={(e) => {
         if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
           e.preventDefault();

@@ -1,4 +1,5 @@
 import React, { useId, useRef } from 'react';
+import { useWheel } from './useWheel';
 
 const SWEEP = 270; // de -135° a +135°
 
@@ -91,11 +92,11 @@ export function Knob({
     dragRef.current = null;
   };
 
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+  const wheelRef = useWheel<HTMLDivElement>((e) => {
     e.preventDefault();
     const delta = e.deltaY < 0 ? 0.035 : -0.035;
     onChange(fromNorm(norm + delta));
-  };
+  });
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const small = 0.02;
@@ -138,7 +139,7 @@ export function Knob({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        onWheel={handleWheel}
+        ref={wheelRef}
         onKeyDown={handleKeyDown}
         onDoubleClick={handleDoubleClick}
         title={`${label}: ${format(value)} (arrastra o doble clic para reset)`}

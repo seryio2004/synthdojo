@@ -1,3 +1,4 @@
+import { useWheel } from '../useWheel';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Circle, Play, RotateCcw, Sparkles, Square, Target } from 'lucide-react';
 import { DigitaktAudioEngine, sampleOverview, type DigitaktEngineCallbacks } from '../../audio/digitaktEngine';
@@ -743,6 +744,11 @@ function PhotoEncoder({ cx, cy, label, valueText, norm, locked, bipolar, disable
   const accent = locked ? '#ffd24a' : '#D8FF3E';
 
   const step = (e: { altKey: boolean }) => (e.altKey ? 8 : 1);
+  const wheelRef = useWheel<HTMLDivElement>((e) => {
+    if (disabled) return;
+    e.preventDefault();
+    onDelta((e.deltaY < 0 ? 1 : -1) * step(e) * (absolute ? 3 : 1));
+  });
 
   return (
     <div
@@ -781,11 +787,7 @@ function PhotoEncoder({ cx, cy, label, valueText, norm, locked, bipolar, disable
         drag.current = null;
         setActive(false);
       }}
-      onWheel={(e) => {
-        if (disabled) return;
-        e.preventDefault();
-        onDelta((e.deltaY < 0 ? 1 : -1) * step(e) * (absolute ? 3 : 1));
-      }}
+      ref={wheelRef}
       onKeyDown={(e) => {
         if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
           e.preventDefault();

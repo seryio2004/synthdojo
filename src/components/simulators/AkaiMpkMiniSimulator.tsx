@@ -5,7 +5,6 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
-  type WheelEvent as ReactWheelEvent,
 } from 'react';
 import { useI18n, type Locale } from '../../core/i18n';
 import {
@@ -45,6 +44,7 @@ import {
 import type { PatchSection } from '../../core/scoring';
 import '../replicas/RealMachineBench.css';
 import './AkaiMpkMiniSimulator.css';
+import { useWheel } from '../useWheel';
 
 export type AkaiPadBank = 'A' | 'B';
 export type AkaiPadMode = 'notes' | 'cc';
@@ -380,12 +380,12 @@ function PhysicalKnob({
     commitNorm(norm + dir * step(event.shiftKey));
   };
 
-  const onWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
+  const wheelRef = useWheel<HTMLDivElement>((event) => {
     if (disabled) return;
     event.preventDefault();
     onFocusKnob();
     commitNorm(norm + (event.deltaY < 0 ? 1 : -1) * step(event.shiftKey));
-  };
+  });
 
   const angle = -KNOB_SWEEP / 2 + norm * KNOB_SWEEP;
   const ghostAngle = hardwareNorm === null ? null : -KNOB_SWEEP / 2 + hardwareNorm * KNOB_SWEEP;
@@ -406,7 +406,7 @@ function PhysicalKnob({
         className={`akai-knob ${dragging ? 'dragging' : ''} ${disabled ? 'is-disabled' : ''} ${active ? 'is-active' : ''}`}
         style={centeredStyle(x, y, KNOB_DIAMETER)}
         onKeyDown={onKeyDown}
-        onWheel={onWheel}
+        ref={wheelRef}
         onFocus={onFocusKnob}
         onDoubleClick={() => {
           if (!disabled) onReset();
@@ -475,8 +475,15 @@ function DisplayKnobCell({
   onFocusKnob: () => void;
 }) {
   const { dragging, handlers } = useNormDrag(norm, disabled, onNorm, onFocusKnob);
+  const wheelRef = useWheel<HTMLDivElement>((event) => {
+    if (disabled) return;
+    event.preventDefault();
+    onFocusKnob();
+    onNorm(norm + (event.deltaY < 0 ? 1 : -1) * (event.shiftKey ? 1 : 4) / 127);
+  });
   return (
     <div
+      ref={wheelRef}
       className={`akai-cell ${active || dragging ? 'is-active' : ''} ${disabled ? 'is-disabled' : ''}`}
       role="slider"
       tabIndex={-1}
@@ -485,12 +492,6 @@ function DisplayKnobCell({
       aria-valuenow={Math.round(norm * 127)}
       aria-valuemin={0}
       aria-valuemax={127}
-      onWheel={(event) => {
-        if (disabled) return;
-        event.preventDefault();
-        onFocusKnob();
-        onNorm(norm + (event.deltaY < 0 ? 1 : -1) * (event.shiftKey ? 1 : 4) / 127);
-      }}
       {...handlers}
     >
       <span className="akai-cell-name">

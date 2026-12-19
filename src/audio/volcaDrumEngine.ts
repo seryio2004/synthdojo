@@ -173,6 +173,8 @@ export class VolcaDrumAudioEngine {
     const lookaheadSec = 0.1;
     this.timerId = window.setInterval(() => {
       if (!this.ctx || !this.stateRef) return;
+      // A throttled background tab leaves the clock behind: pick up from now instead of firing every missed step at once.
+      if (this.nextStepTime < this.ctx.currentTime - 0.05) this.nextStepTime = this.ctx.currentTime + 0.02;
       while (this.nextStepTime < this.ctx.currentTime + lookaheadSec) {
         this.scheduleCurrentStep(this.ctx, this.stateRef, this.nextStepTime);
         this.advanceStep(this.stateRef);

@@ -46,8 +46,10 @@ export function useMpd218Midi(onEvent: (event: MpdMidiEvent) => void, sharedAcce
   live.current = { onEvent, map, learn };
   const output = useRef<MIDIOutput | null>(null);
   const padChannel = useRef(9);
-  /** Notes recently sent to the MPD218 (LEDs), so an echo is not taken for a pad hit. */
-  const sentNotes = useRef(new Map<number, number>());
+  /** LED messages recently sent to the MPD218, by channel and note, so their echo is not taken for a pad hit. */
+  const sentNotes = useRef(new Map<number, { on: boolean; at: number }>());
+  /** CCs already assigned during the current knob Learn, so one knob's stream of CCs fills only its own slot. */
+  const learnedCcs = useRef(new Set<number>());
 
   const setMap = (next: MpdMidiMap) => {
     live.current.map = next;
@@ -68,8 +70,9 @@ export function useMpd218Midi(onEvent: (event: MpdMidiEvent) => void, sharedAcce
     const { map: current, learn: learning, onEvent: emit } = live.current;
     if (message.type === 'noteOn' || message.type === 'noteOff') {
       const on = message.type === 'noteOn';
-      const echo = sentNotes.current.get(message.note);
-      if (echo !== undefined && performance.now() - echo < 60) return;
+      // Only an exact copy of what was sent (same channel, note and on/off) counts as an echo: a real release is never dropped.
+      const echo = sentNotes.current.get(message.channel * 128 + message.note);
+      if (echo && echo.on === on && performance.now() - echo.at < 60) return;
       if (learning?.mode === 'pads') {
         if (!on) return;
         const result = learnMpdPad(current, learning.index, message.note);
@@ -97,7 +100,8 @@ export function useMpd218Midi(onEvent: (event: MpdMidiEvent) => void, sharedAcce
       if (learning?.mode === 'knobs') {
         const bank = Math.floor(learning.index / 6);
         const knob = learning.index % 6;
-        if (current.knobs[bank][knob] === message.controller) return;
+        if (learnedCcs.current.has(message.controller)) return;
+        learnedCcs.current.add(message.controller);
         const knobs = current.knobs.map((ccs, b) => b === bank
           ? ccs.map((cc, k) => k === knob ? message.controller : cc) : ccs) as MpdMidiMap['knobs'];
         setMap({ ...current, knobs });
@@ -160,7 +164,10 @@ export function useMpd218Midi(onEvent: (event: MpdMidiEvent) => void, sharedAcce
   /** Sends raw MIDI to the MPD218 (used for the experimental pad LEDs). */
   const send = (data: number[]) => {
     try {
-      if ((data[0] & 0xe0) === 0x80) sentNotes.current.set(data[1], performance.now());
+      if ((data[0] & 0xe0) === 0x80) {
+        const on = (data[0] & 0xf0) === 0x90 && data[2] > 0;
+        sentNotes.current.set((data[0] & 0x0f) * 128 + data[1], { on, at: performance.now() });
+      }
       output.current?.send(data);
     } catch {
       // A disconnected output throws; the next statechange clears it.
@@ -171,6 +178,7 @@ export function useMpd218Midi(onEvent: (event: MpdMidiEvent) => void, sharedAcce
   const device = devices.find(detectMpd218) ?? null;
   const startLearn = (mode: 'pads' | 'knobs') => {
     const next: MpdLearn = { mode, index: 0 };
+    learnedCcs.current.clear();
     live.current.learn = next;
     setLearn(next);
   };

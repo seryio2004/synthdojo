@@ -22,6 +22,7 @@ import {
 } from '../../core/volcaDrumState';
 import '../replicas/RealMachineBench.css';
 import './VolcaDrumSimulator.css';
+import { useWheel } from '../useWheel';
 
 const SWEEP = 270;
 
@@ -97,10 +98,10 @@ function PhotoKnob({
     setDragging(false);
   };
 
-  const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+  const wheelRef = useWheel<HTMLDivElement>((e) => {
     e.preventDefault();
     commitNorm(norm + (e.deltaY < 0 ? 0.05 : -0.05));
-  };
+  });
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
@@ -127,7 +128,7 @@ function PhotoKnob({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      onWheel={onWheel}
+      ref={wheelRef}
       onKeyDown={onKeyDown}
       onDoubleClick={() => {
         if (defaultValue !== undefined) onChange(defaultValue);

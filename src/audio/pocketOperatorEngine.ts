@@ -839,6 +839,8 @@ export class PocketOperatorEngine {
     const ctx = this.ctx;
     const state = this.state;
     if (!ctx || !state) return;
+    // A throttled background tab leaves the clock behind: pick up from now instead of firing every missed step at once.
+    if (this.nextTime < ctx.currentTime - 0.05) this.nextTime = ctx.currentTime + 0.02;
     while (this.nextTime < ctx.currentTime + 0.12) {
       const stepDur = 60 / state.bpm / 4;
       this.scheduleStep(state, this.nextTime, stepDur);

@@ -224,3 +224,19 @@ test('Pocket Operator flow: P-Locks on a held step and pattern chains', () => {
   state = pressMpdPad(state, 'C', pad(7), 100, idle).state;
   assert.deepEqual([state.pattern, state.chain], [3, []], 'a single pattern pad clears the chain');
 });
+
+test('a corrupt saved MPD218 state falls back to defaults field by field', () => {
+  const { createMpdState, parseMpdState } = loadCore('mpd218');
+  const saved = createMpdState();
+  saved.global = { ...saved.global, tempo: null, swing: 'x', length: 999 };
+  saved.synth = { ...saved.synth, wave: 'laser', attack: NaN };
+  saved.tracks[0] = { ...saved.tracks[0], decay: 'long' };
+  const parsed = parseMpdState(JSON.stringify(saved));
+  const base = createMpdState();
+  assert.equal(parsed.global.tempo, base.global.tempo);
+  assert.equal(parsed.global.swing, base.global.swing);
+  assert.equal(parsed.global.length, 64);
+  assert.equal(parsed.synth.wave, base.synth.wave);
+  assert.equal(parsed.synth.attack, base.synth.attack);
+  assert.equal(parsed.tracks[0].decay, base.tracks[0].decay);
+});

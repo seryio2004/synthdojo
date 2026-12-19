@@ -479,6 +479,17 @@ export function learnMpdPad(map: MpdMidiMap, step: number, note: number): MpdPad
 
 /* ---------------- Persistence ---------------- */
 
+/** Takes each field of `saved` only when it has the same type as the default (finite for numbers), so corrupt storage cannot leave NaN in the sequencer. */
+function mergeKnown<T extends object>(base: T, saved: unknown): T {
+  if (!saved || typeof saved !== 'object') return { ...base };
+  const result = { ...base } as Record<string, unknown>;
+  for (const [key, fallback] of Object.entries(base)) {
+    const value = (saved as Record<string, unknown>)[key];
+    if (typeof value === typeof fallback && (typeof value !== 'number' || Number.isFinite(value))) result[key] = value;
+  }
+  return result as T;
+}
+
 export function parseMpdState(json: string | null): MpdState | null {
   if (!json) return null;
   try {
@@ -499,9 +510,15 @@ export function parseMpdState(json: string | null): MpdState | null {
       page: clamp(Math.round(saved.page) || 0, 0, MPD_PAGES - 1),
       track: clamp(Math.round(saved.track) || 0, 0, MPD_TRACKS.length - 1),
       synthNote: Number.isFinite(saved.synthNote) ? saved.synthNote : base.synthNote,
-      tracks: tracks.map((params, index) => ({ ...base.tracks[index], ...params })),
-      synth: { ...base.synth, ...saved.synth },
-      global: { ...base.global, ...saved.global },
+      tracks: tracks.map((params, index) => mergeKnown(base.tracks[index], params)),
+      synth: (() => {
+        const synth = mergeKnown(base.synth, saved.synth);
+        return WAVES.includes(synth.wave) ? synth : { ...synth, wave: base.synth.wave };
+      })(),
+      global: (() => {
+        const global = mergeKnown(base.global, saved.global);
+        return { ...global, tempo: clamp(global.tempo, 60, 200), length: clamp(Math.round(global.length), 1, MPD_MAX_STEPS) };
+      })(),
       mutes: Array.isArray(saved.mutes) && saved.mutes.length === MPD_TRACKS.length ? saved.mutes.map(Boolean) : base.mutes,
       fullLevel: Boolean(saved.fullLevel),
       chain: Array.isArray(saved.chain) ? saved.chain.filter((p) => Number.isInteger(p) && p >= 0 && p < MPD_PATTERNS) : [],

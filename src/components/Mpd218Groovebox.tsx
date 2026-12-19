@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type WheelEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { Circle, Lightbulb, Mic, Play, Square, Trash2, Upload } from 'lucide-react';
 import { mpd218Engine } from '../audio/mpd218Engine';
 import { loadSamples, saveSample } from '../audio/mpdSamples';
@@ -10,6 +10,7 @@ import {
   patternHasNotes, pressMpdPad, setMpdKnob, synthPadNote, toggleStep, type MpdBank, type MpdState,
 } from '../core/mpd218';
 import './Mpd218Groovebox.css';
+import { useWheel } from './useWheel';
 
 const STATE_KEY = 'synthdojo.mpd218.state';
 const LEDS_KEY = 'synthdojo.mpd218.leds';
@@ -69,6 +70,7 @@ function PanelKnob({ index, label, valueText, norm, steps, touched, onChange }: 
   const commit = (next: number) => onChange(Math.min(1, Math.max(0, next)));
   const angle = -135 + norm * 270;
   const [x, y] = KNOBS[index];
+  const wheelRef = useWheel<HTMLDivElement>((event) => { event.preventDefault(); commit(norm + (event.deltaY < 0 ? step : -step)); });
   return (
     <div
       role="slider" tabIndex={0} aria-label={`${index + 1} · ${label}`} aria-valuemin={0} aria-valuemax={127}
@@ -88,7 +90,7 @@ function PanelKnob({ index, label, valueText, norm, steps, touched, onChange }: 
       }}
       onPointerUp={() => { drag.current = null; setDragging(false); }}
       onPointerCancel={() => { drag.current = null; setDragging(false); }}
-      onWheel={(event: WheelEvent<HTMLDivElement>) => { event.preventDefault(); commit(norm + (event.deltaY < 0 ? step : -step)); }}
+      ref={wheelRef}
       onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
         const keys: Record<string, number> = { ArrowUp: step, ArrowRight: step, ArrowDown: -step, ArrowLeft: -step };
         if (event.key === 'Home') commit(0);
@@ -396,6 +398,7 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
     midi.send(on ? [0x90 | channel, ledNote(bank, pad), 127] : [0x80 | channel, ledNote(bank, pad), 0]);
   };
   const ledKey = leds.map(Number).join('');
+  const [ledRefresh, setLedRefresh] = useState(0);
   useEffect(() => {
     if (!ledsOn || !midi.outputName) return;
     const previous = sent.current;
@@ -403,7 +406,7 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
       if (previous.bank !== padBank || previous.leds[pad] !== on) sendLed(padBank, pad, on);
     });
     sent.current = { bank: padBank, leds };
-  }, [ledsOn, ledKey, padBank, midi.outputName]);
+  }, [ledsOn, ledKey, padBank, midi.outputName, ledRefresh]);
 
   const setLeds = (on: boolean) => {
     if (!on) Array.from({ length: MPD_PADS }, (_, pad) => sendLed(padBank, pad, false));
@@ -420,7 +423,11 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
       window.setTimeout(() => {
         if (pad > 0) sendLed(padBank, pad - 1, false);
         if (pad < MPD_PADS) sendLed(padBank, pad, true);
-        else sent.current = { bank: null, leds: [] };
+        else {
+          // The sweep leaves every pad dark: resend the pattern's LEDs now rather than at the next change.
+          sent.current = { bank: null, leds: [] };
+          setLedRefresh((count) => count + 1);
+        }
       }, pad * 90);
     }
   };

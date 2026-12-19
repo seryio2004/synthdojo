@@ -48,19 +48,27 @@ export function PianoKeyboard({
   const [activeNotes, setActiveNotes] = useState<Set<number>>(new Set());
   const activeRef = useRef<Set<number>>(new Set());
   const computerNotes = useRef(new Map<string, number>());
+  const callbacks = useRef({ onNoteOn, onNoteOff });
+  callbacks.current = { onNoteOn, onNoteOff };
+
+  // Notes still held when the keyboard leaves the screen are released with it.
+  useEffect(() => () => {
+    activeRef.current.forEach((midi) => callbacks.current.onNoteOff(midi));
+    activeRef.current.clear();
+  }, []);
 
   const triggerOn = (midi: number) => {
     if (activeRef.current.has(midi)) return;
     activeRef.current.add(midi);
     setActiveNotes(new Set(activeRef.current));
-    onNoteOn(midi);
+    callbacks.current.onNoteOn(midi);
   };
 
   const triggerOff = (midi: number) => {
     if (!activeRef.current.has(midi)) return;
     activeRef.current.delete(midi);
     setActiveNotes(new Set(activeRef.current));
-    onNoteOff(midi);
+    callbacks.current.onNoteOff(midi);
   };
 
   useEffect(() => {
@@ -97,11 +105,24 @@ export function PianoKeyboard({
       triggerOff(note);
     };
 
+    // Switching window or tab while a key is held never delivers its keyup: release those notes instead of leaving them stuck.
+    const releaseAll = () => {
+      computerNotes.current.forEach((note) => triggerOff(note));
+      computerNotes.current.clear();
+    };
+    const onVisibility = () => {
+      if (document.hidden) releaseAll();
+    };
+
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', releaseAll);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', releaseAll);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [octave, enableComputerKeyboard]);
 

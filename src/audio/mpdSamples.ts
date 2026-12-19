@@ -29,12 +29,26 @@ async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) 
 export async function loadSamples(): Promise<Map<number, StoredSample>> {
   const result = new Map<number, StoredSample>();
   try {
-    const keys = await run('readonly', (store) => store.getAllKeys());
-    const values = await run('readonly', (store) => store.getAll());
-    keys.forEach((key, index) => {
-      const value = values[index] as StoredSample | undefined;
-      if (typeof key === 'number' && value?.bytes instanceof ArrayBuffer) result.set(key, value);
-    });
+    // One cursor walk in one transaction keeps every key paired with its own value, even if a save happens meanwhile.
+    const db = await open();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const request = db.transaction(STORE, 'readonly').objectStore(STORE).openCursor();
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (!cursor) {
+            resolve();
+            return;
+          }
+          const value = cursor.value as StoredSample | undefined;
+          if (typeof cursor.key === 'number' && value?.bytes instanceof ArrayBuffer) result.set(cursor.key, value);
+          cursor.continue();
+        };
+        request.onerror = () => reject(request.error);
+      });
+    } finally {
+      db.close();
+    }
   } catch {
     // Without IndexedDB the samples only last for this visit.
   }

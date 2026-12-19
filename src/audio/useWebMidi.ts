@@ -67,6 +67,8 @@ export function listenToMidiInputs(
   onMessage?: (message: MidiMessage, device: string) => boolean | void,
 ) {
   const inputs = new Map<MIDIInput, Set<number>>();
+  /** addEventListener (not onmidimessage) so several listeners can share a port without replacing or clearing each other. */
+  const listeners = new Map<MIDIInput, (event: MIDIMessageEvent) => void>();
   const counts = new Map<number, number>();
 
   const release = (held: Set<number>, key: number) => {
@@ -82,7 +84,9 @@ export function listenToMidiInputs(
   };
 
   const detach = (input: MIDIInput, held: Set<number>) => {
-    input.onmidimessage = null;
+    const listener = listeners.get(input);
+    if (listener) input.removeEventListener('midimessage', listener as EventListener);
+    listeners.delete(input);
     held.forEach((key) => release(held, key));
     inputs.delete(input);
   };
@@ -100,7 +104,7 @@ export function listenToMidiInputs(
       if (inputs.has(input)) return;
       const held = new Set<number>();
       inputs.set(input, held);
-      input.onmidimessage = ({ data }) => {
+      const listener = ({ data }: MIDIMessageEvent) => {
         const message = data && parseMidiMessage(data);
         if (!message) return;
         const handled = onMessage?.(message, input.name || input.manufacturer || input.id);
@@ -118,6 +122,8 @@ export function listenToMidiInputs(
           release(held, key);
         }
       };
+      listeners.set(input, listener);
+      input.addEventListener('midimessage', listener as EventListener);
     });
     onDevices(Array.from(connected, (input) => input.name || input.manufacturer || input.id));
   };

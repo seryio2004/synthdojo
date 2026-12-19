@@ -10,7 +10,10 @@ new Function('require', 'module', 'exports', js)((name) => {
   if (name.includes('palette') || name.includes('i18n')) return {};
   throw new Error(`Unexpected dependency ${name}`);
 }, module, module.exports);
-const { updateStreak, normalizeStreakOnLoad, exportProgressBackup, importProgressBackup } = module.exports;
+const {
+  updateStreak, normalizeStreakOnLoad, exportProgressBackup, importProgressBackup, toggleLessonDone, recordExerciseAttempt,
+  sanitizeDojoState, todayKey,
+} = module.exports;
 
 const baseState = {
   theme: 'light', locale: 'es', streakDays: 3, lastActiveDay: '2026-12-14', xp: 75,
@@ -48,4 +51,43 @@ test('backup round-trip restores XP, exercise challenges, lessons, and custom pa
 test('import rejects malformed and structurally invalid backups', () => {
   assert.throws(() => importProgressBackup('{nope'), /JSON válido/);
   assert.throws(() => importProgressBackup(JSON.stringify({ version: 1, state: {} })), /estado de progreso válido/);
+});
+
+test('backup carries the patch library and hardware settings byte for byte', () => {
+  const library = JSON.stringify([{ id: 'a', name: 'Bass', patch: { osc1Wave: 'sawtooth' } }]);
+  const source = new Map([['synthdojo.patches', library], ['synthdojo.mpd218.leds', '1'], ['synthdojo.release-seen.v1', '0.5.0'], ['other', 'x']]);
+  const reader = {
+    get length() { return source.size; },
+    key(index) { return [...source.keys()][index] ?? null; },
+    getItem(key) { return source.get(key) ?? null; },
+  };
+  const target = new Map();
+  importProgressBackup(exportProgressBackup(baseState, reader), { setItem: (key, value) => target.set(key, value) });
+  assert.equal(target.get('synthdojo.patches'), library);
+  assert.equal(target.get('synthdojo.mpd218.leds'), '1');
+  assert.equal(target.get('synthdojo.release-seen.v1'), '0.5.0');
+  assert.equal(target.has('other'), false);
+});
+
+test('XP cannot be farmed by toggling lessons or re-checking the same patch', () => {
+  const on = toggleLessonDone(baseState, 'lesson-2');
+  const off = toggleLessonDone(on, 'lesson-2');
+  assert.equal(on.xp, baseState.xp + 25);
+  assert.equal(off.xp, baseState.xp);
+  const first = recordExerciseAttempt(baseState, 'e2', 40, false, 100);
+  const again = recordExerciseAttempt(first, 'e2', 40, false, 100);
+  const better = recordExerciseAttempt(again, 'e2', 60, false, 100);
+  assert.equal(first.xp, baseState.xp + 5);
+  assert.equal(again.xp, first.xp);
+  assert.equal(better.xp, first.xp + 5);
+  assert.equal(again.exercises.e2.attempts, 2);
+});
+
+test('todayKey uses the local calendar day and corrupt stored state is sanitized', () => {
+  assert.equal(todayKey(new Date(2026, 11, 20, 0, 30)), '2026-12-20');
+  const clean = sanitizeDojoState({ theme: 'neon', xp: -4, exercises: { ok: baseState.exercises.e1, bad: { bestScore: 'x' } }, completedLessons: ['a', 1] });
+  assert.equal(clean.theme, 'light');
+  assert.equal(clean.xp, 0);
+  assert.deepEqual(Object.keys(clean.exercises), ['ok']);
+  assert.deepEqual(clean.completedLessons, ['a']);
 });
