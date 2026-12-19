@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { parseMidiMessage } from '../core/midiProfiles';
 import {
-  MPD_BANKS, MPD_DEFAULT_MAP, detectMpd218, isValidMpdMap, mpdKnobFromCc, mpdPadFromNote,
+  MPD_BANKS, MPD_DEFAULT_MAP, MPD_PAD_LEARN_STEPS, detectMpd218, learnMpdPad, migrateMpdMap, mpdKnobFromCc, mpdPadFromNote,
   type MpdBank, type MpdMidiMap,
 } from '../core/mpd218';
 
@@ -9,8 +9,8 @@ const MAP_KEY = 'synthdojo.mpd218.map';
 
 function loadMap(): MpdMidiMap {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(MAP_KEY) ?? 'null');
-    if (isValidMpdMap(saved)) return saved;
+    const saved = migrateMpdMap(JSON.parse(localStorage.getItem(MAP_KEY) ?? 'null'));
+    if (saved) return saved;
   } catch {
     // The default map also works when storage is disabled.
   }
@@ -25,7 +25,7 @@ function saveMap(map: MpdMidiMap) {
   }
 }
 
-export type MpdLearn = { mode: 'pads'; index: number } | { mode: 'knobs'; index: number } | null;
+export type MpdLearn = { mode: 'pads'; index: number; error?: string } | { mode: 'knobs'; index: number } | null;
 export type MpdMidiEvent =
   | { kind: 'pad'; bank: MpdBank; pad: number; velocity: number; on: boolean; note: number; channel: number }
   | { kind: 'knob'; bank: MpdBank; knob: number; value: number; controller: number; channel: number }
@@ -44,6 +44,8 @@ export function useMpd218Midi(onEvent: (event: MpdMidiEvent) => void) {
   live.current = { onEvent, map, learn };
   const output = useRef<MIDIOutput | null>(null);
   const padChannel = useRef(9);
+  /** Notes recently sent to the MPD218 (LEDs), so an echo is not taken for a pad hit. */
+  const sentNotes = useRef(new Map<number, number>());
 
   const setMap = (next: MpdMidiMap) => {
     live.current.map = next;
@@ -64,13 +66,20 @@ export function useMpd218Midi(onEvent: (event: MpdMidiEvent) => void) {
     const { map: current, learn: learning, onEvent: emit } = live.current;
     if (message.type === 'noteOn' || message.type === 'noteOff') {
       const on = message.type === 'noteOn';
+      const echo = sentNotes.current.get(message.note);
+      if (echo !== undefined && performance.now() - echo < 60) return;
       if (learning?.mode === 'pads') {
         if (!on) return;
-        const padBase = [...current.padBase] as MpdMidiMap['padBase'];
-        padBase[learning.index] = message.note;
-        padChannel.current = message.channel;
-        setMap({ ...current, padBase });
-        const next: MpdLearn = learning.index < 2 ? { mode: 'pads', index: learning.index + 1 } : null;
+        const result = learnMpdPad(current, learning.index, message.note);
+        let next: MpdLearn;
+        if (result.ok) {
+          padChannel.current = message.channel;
+          setMap(result.map);
+          next = result.done || learning.index + 1 >= MPD_PAD_LEARN_STEPS ? null : { mode: 'pads', index: learning.index + 1 };
+        } else {
+          next = { ...learning, error: result.reason === 'range'
+            ? `range:${message.note}` : `duplicate:${message.note}:${result.bank}:${result.pad + 1}` };
+        }
         live.current.learn = next;
         setLearn(next);
         return;
@@ -104,6 +113,9 @@ export function useMpd218Midi(onEvent: (event: MpdMidiEvent) => void) {
   useEffect(() => {
     if (!access) return undefined;
     const attached = new Set<MIDIInput>();
+    const listener = (event: MIDIMessageEvent) => {
+      if (event.data) handle(event.data);
+    };
     const sync = () => {
       const names: string[] = [];
       access.inputs.forEach((input) => {
@@ -111,9 +123,8 @@ export function useMpd218Midi(onEvent: (event: MpdMidiEvent) => void) {
         names.push(input.name || input.manufacturer || input.id);
         if (!attached.has(input)) {
           attached.add(input);
-          input.onmidimessage = (event) => {
-            if (event.data) handle(event.data);
-          };
+          // addEventListener, not onmidimessage, so the Lab's own MIDI listener keeps working on the same port.
+          input.addEventListener('midimessage', listener);
         }
       });
       let chosen: MIDIOutput | null = null;
@@ -128,9 +139,7 @@ export function useMpd218Midi(onEvent: (event: MpdMidiEvent) => void) {
     sync();
     return () => {
       access.removeEventListener('statechange', sync);
-      attached.forEach((input) => {
-        input.onmidimessage = null;
-      });
+      attached.forEach((input) => input.removeEventListener('midimessage', listener as EventListener));
     };
   }, [access]);
 
@@ -149,6 +158,7 @@ export function useMpd218Midi(onEvent: (event: MpdMidiEvent) => void) {
   /** Sends raw MIDI to the MPD218 (used for the experimental pad LEDs). */
   const send = (data: number[]) => {
     try {
+      if ((data[0] & 0xe0) === 0x80) sentNotes.current.set(data[1], performance.now());
       output.current?.send(data);
     } catch {
       // A disconnected output throws; the next statechange clears it.

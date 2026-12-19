@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadCore } from './load-core.mjs';
 const {
-  MPD_DEFAULT_MAP, MPD_KNOB_BANKS, SYNTH_TRACK, clearPattern, clearTrack, createMpdState, detectMpd218, duplicatePattern,
+  MPD_DEFAULT_MAP, MPD_KNOB_BANKS, SYNTH_TRACK, learnMpdPad, migrateMpdMap, mpdPadNote, clearPattern, clearTrack, createMpdState, detectMpd218, duplicatePattern,
   isValidMpdMap, mpdKnobFromCc, mpdLeds, mpdPadFromNote, padSlot, parseMpdState, pressMpdPad, randomizeTrack, setMpdKnob,
   synthPadNote,
 } = loadCore('mpd218');
@@ -20,6 +20,44 @@ test('MPD218 detection and default pad/knob map', () => {
   assert.equal(mpdKnobFromCc(MPD_DEFAULT_MAP, 1), null);
   assert.ok(isValidMpdMap(MPD_DEFAULT_MAP));
   assert.ok(!isValidMpdMap({ padBase: [36, 52], knobs: [] }));
+  assert.equal(mpdPadNote(MPD_DEFAULT_MAP, 'B', 3), 55);
+});
+
+test('pads 1 and 2 never collapse: overlapping saved maps fall back to the factory map', () => {
+  const knobs = MPD_DEFAULT_MAP.knobs;
+  // A bad earlier learn (PAD 1 then PAD 2 of bank A) stored overlapping banks.
+  assert.equal(migrateMpdMap({ padBase: [36, 37, 38], knobs }), null);
+  const upgraded = migrateMpdMap({ padBase: [36, 52, 68], knobs });
+  assert.deepEqual(upgraded, MPD_DEFAULT_MAP);
+  assert.deepEqual(migrateMpdMap(MPD_DEFAULT_MAP), MPD_DEFAULT_MAP);
+  assert.notDeepEqual(mpdPadFromNote(upgraded, 36), mpdPadFromNote(upgraded, 37));
+});
+
+test('learning pads one by one supports any layout and rejects repeated notes', () => {
+  // MPC-style layout: notes are not in order.
+  const mpc = [37, 36, 42, 82, 40, 38, 46, 44, 48, 47, 45, 43, 49, 55, 51, 53];
+  let map = MPD_DEFAULT_MAP;
+  for (let step = 0; step < 16; step += 1) {
+    const result = learnMpdPad(map, step, mpc[step]);
+    assert.ok(result.ok && !result.done);
+    map = result.map;
+  }
+  const repeated = learnMpdPad({ ...map }, 3, 37);
+  assert.deepEqual(repeated, { ok: false, reason: 'duplicate', pad: 0, bank: 'A' });
+  assert.deepEqual(learnMpdPad(map, 16, 38).ok, false, 'bank B shifted by 1 would reuse bank A notes');
+  let result = learnMpdPad(map, 16, 7); // bank B = bank A − 30
+  assert.ok(result.ok && !result.done);
+  map = result.map;
+  assert.deepEqual(learnMpdPad(map, 17, 87), { ok: false, reason: 'range' }, 'C would pass note 127 (82 + 50)');
+  result = learnMpdPad(map, 17, 57); // bank C = bank A + 20
+  assert.ok(result.ok && result.done);
+  map = result.map;
+  assert.ok(isValidMpdMap(map));
+  assert.deepEqual(mpdPadFromNote(map, 37), { bank: 'A', pad: 0 });
+  assert.deepEqual(mpdPadFromNote(map, 36), { bank: 'A', pad: 1 });
+  assert.deepEqual(mpdPadFromNote(map, 82), { bank: 'A', pad: 3 });
+  assert.deepEqual(mpdPadFromNote(map, 6), { bank: 'B', pad: 1 });
+  assert.deepEqual(mpdPadFromNote(map, 57), { bank: 'C', pad: 0 });
 });
 
 // Hardware pad (0 = PAD 1, bottom left) for a reading-order slot (0 = top left).

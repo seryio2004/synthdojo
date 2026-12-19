@@ -557,3 +557,23 @@
 .mpd-page.is-out {
   opacity: 0.55;
 }
+
+.mpd-pad.is-learn {
+  outline: 3px dashed var(--mpd-acid);
+  outline-offset: 3px;
+  animation: mpd-learn 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes mpd-learn {
+  to { outline-color: transparent; }
+}
+
+.mpd-learn-error {
+  flex-basis: 100%;
+  color: var(--error);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mpd-pad.is-learn { animation: none; }
+}

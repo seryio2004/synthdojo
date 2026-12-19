@@ -329,15 +329,15 @@ export function setMpdKnob(state: MpdState, bank: MpdBank, knob: number, norm: n
 /* ---------------- MIDI mapping ---------------- */
 
 export type MpdMidiMap = {
-  /** First note (PAD 1) of Pad Banks A, B, C; each bank uses 16 consecutive notes. */
-  padBase: [number, number, number];
+  /** Note of every pad: Pad Bank A PAD 1–16, then B, then C (48 notes, all different). */
+  pads: number[];
   /** CC numbers of knobs 1–6 in Ctrl Banks A, B, C. */
   knobs: [number[], number[], number[]];
 };
 
-/** Best guess for Program 1; use the Learn buttons if your MPD218 sends something else. */
+/** Akai's factory Program 1 (Preset1-chroma10): pads 36–83 on channel 10, absolute knobs. */
 export const MPD_DEFAULT_MAP: MpdMidiMap = {
-  padBase: [36, 52, 68],
+  pads: Array.from({ length: MPD_PADS * 3 }, (_, index) => 36 + index),
   knobs: [[3, 9, 12, 13, 14, 15], [16, 17, 18, 19, 20, 21], [22, 23, 24, 25, 26, 27]],
 };
 
@@ -346,11 +346,12 @@ export function detectMpd218(name: string) {
 }
 
 export function mpdPadFromNote(map: MpdMidiMap, note: number): { bank: MpdBank; pad: number } | null {
-  for (let bank = 0; bank < 3; bank += 1) {
-    const pad = note - map.padBase[bank];
-    if (pad >= 0 && pad < MPD_PADS) return { bank: MPD_BANKS[bank], pad };
-  }
-  return null;
+  const index = map.pads.indexOf(note);
+  return index < 0 ? null : { bank: MPD_BANKS[Math.floor(index / MPD_PADS)], pad: index % MPD_PADS };
+}
+
+export function mpdPadNote(map: MpdMidiMap, bank: MpdBank, pad: number) {
+  return map.pads[MPD_BANKS.indexOf(bank) * MPD_PADS + pad];
 }
 
 export function mpdKnobFromCc(map: MpdMidiMap, controller: number): { bank: MpdBank; knob: number } | null {
@@ -361,12 +362,61 @@ export function mpdKnobFromCc(map: MpdMidiMap, controller: number): { bank: MpdB
   return null;
 }
 
+const isMidi = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 127;
+
 export function isValidMpdMap(value: unknown): value is MpdMidiMap {
   const map = value as MpdMidiMap;
-  const midi = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 127;
-  return Boolean(map) && Array.isArray(map.padBase) && map.padBase.length === 3 && map.padBase.every(midi)
+  return Boolean(map) && Array.isArray(map.pads) && map.pads.length === MPD_PADS * 3 && map.pads.every(isMidi)
+    && new Set(map.pads).size === map.pads.length
     && Array.isArray(map.knobs) && map.knobs.length === 3
-    && map.knobs.every((bank) => Array.isArray(bank) && bank.length === 6 && bank.every(midi));
+    && map.knobs.every((bank) => Array.isArray(bank) && bank.length === 6 && bank.every(isMidi));
+}
+
+/** Reads a saved map, upgrading the older one that only stored the first note of each bank. */
+export function migrateMpdMap(value: unknown): MpdMidiMap | null {
+  if (isValidMpdMap(value)) return value;
+  const old = value as { padBase?: unknown; knobs?: MpdMidiMap['knobs'] };
+  if (!Array.isArray(old?.padBase) || old.padBase.length !== 3) return null;
+  const upgraded = {
+    pads: (old.padBase as number[]).flatMap((base) => Array.from({ length: MPD_PADS }, (_, pad) => base + pad)),
+    knobs: old.knobs ?? MPD_DEFAULT_MAP.knobs,
+  };
+  // Overlapping banks were the bug that made two pads act as one: fall back to the factory map.
+  return isValidMpdMap(upgraded) ? upgraded : null;
+}
+
+/** Pad-learning steps: PAD 1–16 of Pad Bank A, then PAD 1 of Bank B and of Bank C. */
+export const MPD_PAD_LEARN_STEPS = MPD_PADS + 2;
+
+export type MpdPadLearnResult =
+  | { ok: true; map: MpdMidiMap; done: boolean }
+  | { ok: false; reason: 'duplicate'; pad: number; bank: MpdBank }
+  | { ok: false; reason: 'range' };
+
+/**
+ * Applies one pad hit while learning. Bank A is learned pad by pad, so any note layout works;
+ * banks B and C reuse Bank A's layout shifted to the note their PAD 1 sends.
+ */
+export function learnMpdPad(map: MpdMidiMap, step: number, note: number): MpdPadLearnResult {
+  const pads = [...map.pads];
+  if (step < MPD_PADS) {
+    const earlier = pads.slice(0, step).indexOf(note);
+    if (earlier >= 0) return { ok: false, reason: 'duplicate', pad: earlier, bank: 'A' };
+    pads[step] = note;
+    return { ok: true, map: { ...map, pads }, done: false };
+  }
+  const bank = step - MPD_PADS + 1;
+  const offset = note - pads[0];
+  const shifted = pads.slice(0, MPD_PADS).map((value) => value + offset);
+  if (!shifted.every(isMidi)) return { ok: false, reason: 'range' };
+  for (const value of shifted) {
+    const used = pads.slice(0, bank * MPD_PADS).indexOf(value);
+    if (used >= 0) return { ok: false, reason: 'duplicate', pad: used % MPD_PADS, bank: MPD_BANKS[Math.floor(used / MPD_PADS)] };
+  }
+  shifted.forEach((value, pad) => {
+    pads[bank * MPD_PADS + pad] = value;
+  });
+  return { ok: true, map: { ...map, pads }, done: bank === 2 };
 }
 
 /* ---------------- Persistence ---------------- */

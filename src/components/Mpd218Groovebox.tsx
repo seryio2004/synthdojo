@@ -6,7 +6,7 @@ import { useMpd218Midi, type MpdMidiEvent } from '../audio/useMpd218Midi';
 import { useI18n } from '../core/i18n';
 import {
   MPD_BANKS, MPD_KNOB_BANKS, MPD_PADS, MPD_PAGES, MPD_PATTERNS, MPD_TRACKS, SYNTH_TRACK, clearPattern, clearTrack, createMpdState,
-  duplicatePattern, mpdLeds, padSlot, parseMpdState, randomizeTrack, selectPage,
+  duplicatePattern, mpdLeds, mpdPadNote, padSlot, parseMpdState, randomizeTrack, selectPage,
   patternHasNotes, pressMpdPad, setMpdKnob, synthPadNote, toggleStep, type MpdBank, type MpdState,
 } from '../core/mpd218';
 import './Mpd218Groovebox.css';
@@ -33,6 +33,9 @@ const BTN_W = 47;
 const BTN_H = 33;
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
+/** "36–51" for consecutive notes, otherwise the PAD 1–16 notes in order. */
+const noteList = (notes: number[]) => notes.every((note, i) => note === notes[0] + i)
+  ? `${notes[0]}–${notes[notes.length - 1]}` : notes.join(',');
 const noteName = (midi: number) => `${NOTE_NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
 const box = (x: number, y: number, w: number, h: number): CSSProperties => ({
   left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%`, width: `${(w / W) * 100}%`, height: `${(h / H) * 100}%`,
@@ -365,7 +368,7 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
   /* ---------------- Experimental pad LEDs ---------------- */
   const leds = mpdLeds(state, padBank, playhead, playing);
   const sent = useRef<{ bank: MpdBank | null; leds: boolean[] }>({ bank: null, leds: [] });
-  const ledNote = (bank: MpdBank, pad: number) => midi.map.padBase[MPD_BANKS.indexOf(bank)] + pad;
+  const ledNote = (bank: MpdBank, pad: number) => mpdPadNote(midi.map, bank, pad);
   const sendLed = (bank: MpdBank, pad: number, on: boolean) => {
     const channel = midi.padChannel.current;
     midi.send(on ? [0x90 | channel, ledNote(bank, pad), 127] : [0x80 | channel, ledNote(bank, pad), 0]);
@@ -420,8 +423,24 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
 
   const cycle = (bank: MpdBank) => MPD_BANKS[(MPD_BANKS.indexOf(bank) + 1) % 3];
   const knobBank = MPD_KNOB_BANKS.find((item) => item.id === ctrlBank)!;
-  const learnText = midi.learn?.mode === 'pads'
-    ? t(`Pon Pad Bank ${MPD_BANKS[midi.learn.index]} en el MPD218 y pulsa PAD 1.`, `Set Pad Bank ${MPD_BANKS[midi.learn.index]} on the MPD218 and hit PAD 1.`)
+  const learnPad = midi.learn?.mode === 'pads'
+    ? midi.learn.index < MPD_PADS ? { bank: 'A' as MpdBank, pad: midi.learn.index } : { bank: MPD_BANKS[midi.learn.index - MPD_PADS + 1], pad: 0 }
+    : null;
+  const learnError = (() => {
+    const error = midi.learn?.mode === 'pads' ? midi.learn.error : undefined;
+    if (!error) return null;
+    const [kind, note, bank, pad] = error.split(':');
+    return kind === 'range'
+      ? t(`La nota ${note} deja el banco fuera del rango MIDI. Revisa el programa del MPD218.`, `Note ${note} pushes the bank outside the MIDI range. Check the MPD218 program.`)
+      : t(`La nota ${note} ya la envía PAD ${pad} del banco ${bank}: dos pads con la misma nota no se pueden distinguir. Pulsa el pad que se pide o cambia su nota en el editor de Akai.`,
+        `Note ${note} is already sent by PAD ${pad} of bank ${bank}: two pads with the same note cannot be told apart. Hit the requested pad or change its note in the Akai editor.`);
+  })();
+  useEffect(() => {
+    if (learnPad) setPadBank(learnPad.bank);
+  }, [learnPad?.bank]);
+  const learnText = learnPad
+    ? t(`Pon Pad Bank ${learnPad.bank} en el MPD218 y pulsa PAD ${learnPad.pad + 1} (${(midi.learn?.index ?? 0) + 1}/18).`,
+      `Set Pad Bank ${learnPad.bank} on the MPD218 and hit PAD ${learnPad.pad + 1} (${(midi.learn?.index ?? 0) + 1}/18).`)
     : midi.learn?.mode === 'knobs'
       ? t(`Pon Ctrl Bank ${MPD_BANKS[Math.floor(midi.learn.index / 6)]} y gira la perilla ${midi.learn.index % 6 + 1}.`,
         `Set Ctrl Bank ${MPD_BANKS[Math.floor(midi.learn.index / 6)]} and turn knob ${midi.learn.index % 6 + 1}.`)
@@ -465,6 +484,7 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
             {midi.learn ? (
               <>
                 <strong role="status" className="mpd-learn">{learnText}</strong>
+                {learnError && <small role="alert" className="mpd-learn-error">{learnError}</small>}
                 <button type="button" className="btn btn-sm" onClick={midi.cancelLearn}>{t('Terminar', 'Done')}</button>
               </>
             ) : (
@@ -482,7 +502,7 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
           </div>
         )}
         {midi.status === 'ready' && <small className="mono mpd-map">
-          {t('Notas', 'Notes')} A {midi.map.padBase[0]}–{midi.map.padBase[0] + 15} · B {midi.map.padBase[1]}–{midi.map.padBase[1] + 15} · C {midi.map.padBase[2]}–{midi.map.padBase[2] + 15}
+          {t('Notas', 'Notes')} {MPD_BANKS.map((bank, b) => `${bank} ${noteList(midi.map.pads.slice(b * MPD_PADS, (b + 1) * MPD_PADS))}`).join(' · ')}
           {' · '}CC {midi.map.knobs.map((ccs, b) => `${MPD_BANKS[b]} ${ccs.join('/')}`).join(' · ')}
         </small>}
       </section>
@@ -551,7 +571,7 @@ export function Mpd218Groovebox({ midiReady }: { midiReady: boolean }) {
               const { main, sub, tip } = padText(padBank, slot, state);
               const x = PAD_COLS[pad % 4];
               const y = PAD_ROWS[Math.floor(pad / 4)];
-              const classes = ['mpd-pad', leds[pad] ? 'is-lit' : '', held.has(pad) ? 'is-held' : '',
+              const classes = ['mpd-pad', leds[pad] ? 'is-lit' : '', learnPad?.bank === padBank && learnPad.pad === pad ? 'is-learn' : '', held.has(pad) ? 'is-held' : '',
                 padBank === 'A' && playhead === state.page * MPD_PADS + slot ? 'is-playhead' : '', flash === `pad-${pad}` ? 'is-touched' : ''].join(' ');
               return (
                 <button key={pad} type="button" className={classes} style={box(x, y, PAD_W, PAD_H)}
