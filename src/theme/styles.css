@@ -733,19 +733,22 @@ button.panel-tight:hover {
     border-top: 2px solid var(--line);
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
     justify-content: space-around;
+    overflow-x: auto;
     z-index: 40;
   }
   .mobile-nav-btn {
+    flex: 0 0 auto;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 2px;
-    padding: 6px 6px;
+    padding: 6px 2px;
     border: 1.5px solid transparent;
     background: transparent;
     color: var(--fg);
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: 9px;
+    letter-spacing: -0.03em;
     font-weight: 700;
     text-transform: uppercase;
     border-radius: 2px;

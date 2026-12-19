@@ -141,6 +141,7 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
   const supported = typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function';
   const [access, setAccess] = useState(() => sharedAccess);
   const [request, setRequest] = useState<'idle' | 'connecting' | 'denied'>('idle');
+  const [error, setError] = useState<string | null>(null);
   const [devices, setDevices] = useState<string[]>([]);
   const [profileOverride, setProfile] = useState<MidiProfileId | null>(null);
   const profile: MidiProfileId = profileOverride ?? (devices.length ? (devices.some((name) => detectMidiProfile(name) === 'akai-mpk-mini-mk2') ? 'akai-mpk-mini-mk2' : 'generic') : 'akai-mpk-mini-mk2');
@@ -241,12 +242,16 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
     if (!supported || access || request === 'connecting') return;
     const id = ++requestId.current;
     setRequest('connecting');
+    setError(null);
     try {
       synthEngine.startAudio();
       sharedAccess = sharedAccess ?? await navigator.requestMIDIAccess({ sysex: false });
       if (requestId.current === id) setAccess(sharedAccess);
-    } catch {
-      if (requestId.current === id) setRequest('denied');
+    } catch (reason) {
+      if (requestId.current === id) {
+        setError(reason instanceof Error ? `${reason.name}: ${reason.message}` : String(reason));
+        setRequest('denied');
+      }
     }
   };
 
@@ -269,5 +274,5 @@ export function useWebMidi(patch: SynthPatch, scope?: string, options: {
       synthEngine.noteOff(message.note, livePatch.current.release, 'midi-simulator-keys');
     }
   };
-  return { status, devices, connect, profile, setProfile, akaiKnobProgram, setAkaiKnobProgram, bank, setBank, lastMessage, hardware, simulate, simulateKeys, patch, activeSections: options.activeSections };
+  return { status, error, devices, connect, profile, setProfile, akaiKnobProgram, setAkaiKnobProgram, bank, setBank, lastMessage, hardware, simulate, simulateKeys, patch, activeSections: options.activeSections };
 }

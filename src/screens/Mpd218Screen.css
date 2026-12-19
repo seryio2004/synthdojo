@@ -1,0 +1,510 @@
+.mpd-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mpd-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mpd-learn {
+  color: var(--fg);
+  font-size: 13.5px;
+}
+
+.mpd-map {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Readout ---------- */
+
+.mpd-readout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid #2a2c2f;
+  border-radius: 6px;
+  background: #101113;
+  color: #d8ff3e;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.mpd-readout-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mpd-readout-value small {
+  margin-right: 4px;
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.mpd-led-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #4a4c50;
+}
+
+.mpd-led-dot.is-on {
+  background: #ff3b3b;
+  box-shadow: 0 0 7px rgba(255, 59, 59, 0.9);
+  animation: mpd-blink 0.35s ease-out;
+}
+
+@keyframes mpd-blink {
+  from { background: #fff; box-shadow: 0 0 12px #fff; }
+}
+
+/* ---------- Device replica (Akai top-panel diagram proportions 740 × 625) ---------- */
+
+.mpd-stage {
+  container: mpd / inline-size;
+  overflow-x: auto;
+}
+
+.mpd-device {
+  --mpd-red: #ff3b3b;
+  --mpd-acid: #d8ff3e;
+  position: relative;
+  width: 100%;
+  min-width: 520px;
+  max-width: 900px;
+  margin: 0 auto;
+  aspect-ratio: 740 / 625;
+  border: 2px solid #2b2b2d;
+  border-radius: 3.2% / 3.8%;
+  background:
+    radial-gradient(120% 90% at 30% 0%, rgba(255, 255, 255, 0.07), transparent 60%),
+    linear-gradient(180deg, #1d1d1f, #141415);
+  box-shadow: inset 0 0 0 6px #18181a, inset 0 0 0 7px #2e2e31, 0 10px 24px rgba(0, 0, 0, 0.35);
+  color: #ececec;
+  font-family: var(--font-mono);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mpd-device > *,
+.mpd-device > [role='group'] > * {
+  position: absolute;
+}
+
+.mpd-device > [role='group'] {
+  position: static;
+}
+
+.mpd-brand {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1;
+}
+
+.mpd-brand b {
+  font-family: var(--font-display);
+  font-size: clamp(14px, 3.4cqw, 30px);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.mpd-brand i {
+  width: max-content;
+  margin-top: 2px;
+  padding: 1px 3px;
+  background: #ececec;
+  color: #141415;
+  font-size: clamp(5px, 0.95cqw, 8px);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+}
+
+.mpd-model {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-family: var(--font-display);
+  font-size: clamp(16px, 4.2cqw, 38px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* Knobs */
+.mpd-knob {
+  border-radius: 50%;
+  cursor: ns-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.mpd-knob::after {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  border-radius: 50%;
+  background: conic-gradient(from -135deg, var(--mpd-acid) calc(var(--mpd-norm) * 270deg),
+    rgba(255, 255, 255, 0.14) 0 270deg, transparent 0);
+  -webkit-mask: radial-gradient(circle, transparent 64%, #000 65%, #000 71%, transparent 72%);
+  mask: radial-gradient(circle, transparent 64%, #000 65%, #000 71%, transparent 72%);
+  pointer-events: none;
+}
+
+.mpd-knob::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, #3a3a3d 0 3deg, #1b1b1d 3deg 7deg);
+  -webkit-mask: radial-gradient(circle, transparent 62%, #000 63%, #000 74%, transparent 75%);
+  mask: radial-gradient(circle, transparent 62%, #000 63%, #000 74%, transparent 75%);
+}
+
+.mpd-knob-cap {
+  position: absolute;
+  inset: 20%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #3b3b3e, #0d0d0e 70%);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6), inset 0 0 0 1px #2a2a2c;
+  transform: rotate(var(--mpd-angle));
+}
+
+.mpd-knob-cap::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 6%;
+  width: 7%;
+  height: 34%;
+  border-radius: 2px;
+  background: #f2f2f2;
+  transform: translateX(-50%);
+}
+
+.mpd-knob-num {
+  position: absolute;
+  top: -22%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: clamp(7px, 1.2cqw, 10px);
+  opacity: 0.8;
+}
+
+.mpd-knob-label {
+  position: absolute;
+  top: 102%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: clamp(7px, 1.2cqw, 10.5px);
+  font-weight: 600;
+  line-height: 1.15;
+  pointer-events: none;
+}
+
+.mpd-knob-label b {
+  color: var(--mpd-acid);
+}
+
+.mpd-knob:focus-visible,
+.mpd-knob.dragging,
+.mpd-knob.is-touched {
+  filter: drop-shadow(0 0 6px rgba(216, 255, 62, 0.9));
+}
+
+.mpd-knob:focus-visible {
+  outline: 2px solid var(--mpd-acid);
+  outline-offset: 3px;
+}
+
+/* Bank LEDs */
+.mpd-bank-leds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  justify-items: center;
+  align-items: end;
+  pointer-events: none;
+}
+
+.mpd-bank-led {
+  position: relative;
+  width: clamp(6px, 1.25cqw, 11px);
+  aspect-ratio: 1;
+  border: 1px solid #555;
+  border-radius: 50%;
+  background: #2a1414;
+}
+
+.mpd-bank-led i {
+  position: absolute;
+  top: 50%;
+  right: 150%;
+  transform: translateY(-50%);
+  font-size: clamp(6px, 1cqw, 9px);
+  font-style: normal;
+  line-height: 1;
+}
+
+.mpd-bank-led.led-C {
+  grid-column: 1 / span 2;
+}
+
+.mpd-bank-led.is-on {
+  border-color: var(--mpd-red);
+  background: var(--mpd-red);
+  box-shadow: 0 0 8px var(--mpd-red);
+}
+
+/* Buttons */
+.mpd-button {
+  padding: 0;
+  border: 1px solid #3a3a3d;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #2c2c2f, #19191b);
+  box-shadow: 0 2px 0 #050505;
+  cursor: pointer;
+}
+
+.mpd-button-label {
+  position: absolute;
+  top: 108%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #ececec;
+  font-family: var(--font-mono);
+  font-size: clamp(5.5px, 1cqw, 9px);
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.mpd-button:hover,
+.mpd-button:focus-visible {
+  border-color: var(--mpd-acid);
+}
+
+.mpd-button:focus-visible {
+  outline: 2px solid var(--mpd-acid);
+  outline-offset: 2px;
+}
+
+.mpd-button:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.mpd-button.is-on {
+  border-color: var(--mpd-red);
+  box-shadow: 0 0 9px rgba(255, 59, 59, 0.7), inset 0 0 8px rgba(255, 59, 59, 0.45);
+}
+
+.mpd-explain {
+  z-index: 40;
+  height: auto !important;
+  padding: 7px 9px;
+  border: 1.5px solid var(--mpd-acid);
+  border-radius: 5px;
+  background: #0d0e10;
+  color: #f4f1ea;
+  font-size: clamp(9px, 1.4cqw, 12px);
+  line-height: 1.35;
+}
+
+.mpd-explain strong {
+  color: var(--mpd-acid);
+}
+
+/* Pads */
+.mpd-pad-well {
+  border: 1px solid #333336;
+  border-radius: 1.5%;
+  background: #0f0f10;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+
+.mpd-pad {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid #4a4a4e;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #3a3a3d, #2b2b2e);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.35), 0 2px 3px rgba(0, 0, 0, 0.6);
+  color: #d8d8d8;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  touch-action: none;
+  transition: background 0.06s ease, box-shadow 0.06s ease;
+}
+
+.mpd-pad-main {
+  max-width: 100%;
+  font-size: clamp(8px, 1.6cqw, 14px);
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.mpd-pad-sub {
+  font-size: clamp(6.5px, 1.15cqw, 10px);
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.mpd-pad.is-lit {
+  border-color: #ff6a6a;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 70, 70, 0.95), rgba(190, 20, 20, 0.9) 70%);
+  box-shadow: 0 0 16px rgba(255, 40, 40, 0.75), inset 0 0 10px rgba(255, 200, 200, 0.4);
+  color: #fff;
+}
+
+.mpd-pad.is-playhead {
+  outline: 2px solid var(--mpd-acid);
+  outline-offset: 2px;
+}
+
+.mpd-pad.is-held {
+  transform: scale(0.97);
+  filter: brightness(1.25);
+}
+
+.mpd-pad.is-touched {
+  box-shadow: 0 0 18px rgba(216, 255, 62, 0.8);
+}
+
+.mpd-pad:focus-visible {
+  outline: 2px solid var(--mpd-acid);
+  outline-offset: 2px;
+}
+
+.mpd-printed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  font-size: clamp(4.5px, 0.85cqw, 7.5px);
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.mpd-printed b {
+  padding: 0 2px;
+  background: #ececec;
+  color: #111;
+}
+
+/* ---------- Transport and step grid ---------- */
+
+.mpd-transport {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mpd-rec-on {
+  border-color: var(--error);
+  background: var(--error);
+  color: #fff;
+}
+
+.mpd-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-x: auto;
+}
+
+.mpd-row {
+  display: grid;
+  grid-template-columns: minmax(92px, 1.4fr) repeat(16, minmax(22px, 1fr));
+  gap: 3px;
+  min-width: 520px;
+}
+
+.mpd-row-name {
+  padding: 3px 6px;
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mpd-row.is-selected .mpd-row-name {
+  border-color: var(--line);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.mpd-row.is-muted .mpd-row-name {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.mpd-cell {
+  min-height: 24px;
+  padding: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 3px;
+  background: var(--sunken);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mpd-cell:nth-child(4n + 2) {
+  border-color: var(--line);
+}
+
+.mpd-cell.is-on {
+  border-color: #b91c1c;
+  background: #e53935;
+}
+
+.mpd-cell.is-playhead {
+  box-shadow: inset 0 0 0 2px var(--acid), 0 0 0 1px var(--ink);
+}
+
+.mpd-cell.is-out {
+  opacity: 0.35;
+}
+
+.mpd-guide ol {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mpd-led-dot.is-on { animation: none; }
+  .mpd-pad { transition: none; }
+}

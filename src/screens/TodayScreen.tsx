@@ -4,7 +4,7 @@ import { useI18n } from '../core/i18n';
 import type { DojoState } from '../core/progressStore';
 import { HardwareBridgeBanner } from '../components/HardwareBridgeBanner';
 
-export type NavTab = 'today' | 'lab' | 'replica' | 'hardware' | 'learn' | 'progress';
+export type NavTab = 'today' | 'lab' | 'replica' | 'hardware' | 'pads' | 'learn' | 'progress';
 
 export function TodayScreen({
   state,

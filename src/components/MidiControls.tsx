@@ -11,9 +11,10 @@ type Props = ReturnType<typeof useWebMidi> & {
 };
 
 const PAD_BANKS = ['A', 'B'] as const;
+const isLinux = typeof navigator !== 'undefined' && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
 
 export function MidiControls({
-  status, devices, connect, profile, setProfile, akaiKnobProgram, setAkaiKnobProgram, bank, setBank, lastMessage, simulate, patch, activeSections,
+  status, error, devices, connect, profile, setProfile, akaiKnobProgram, setAkaiKnobProgram, bank, setBank, lastMessage, simulate, patch, activeSections,
   padNotes = AKAI_SEQUENCE_NOTES, padSequencer, akaiViewer,
 }: Props) {
   const { locale, t } = useI18n();
@@ -63,6 +64,18 @@ export function MidiControls({
         )}
         {messages[status] && <small role="status">{messages[status]}</small>}
       </div>
+      {status === 'denied' && <small role="alert">
+        {error && <code>{error}</code>} {t(
+          'Pulsa el candado de la barra de direcciones, permite «Dispositivos MIDI» para este sitio y pulsa Reintentar MIDI.',
+          'Click the padlock in the address bar, allow “MIDI devices” for this site, and click Retry MIDI.',
+        )}
+      </small>}
+      {status === 'ready' && devices.length === 0 && isLinux && <small role="note">
+        {t(
+          'El navegador no ve ningún dispositivo MIDI. El Chromium snap de Ubuntu no puede acceder al MIDI del sistema: abre SynthDojo en Google Chrome (.deb) o en el Chromium de Flathub. Si el problema persiste, comprueba que el Akai aparece en',
+          'The browser sees no MIDI devices. Ubuntu’s Chromium snap cannot reach system MIDI: open SynthDojo in Google Chrome (.deb) or Flathub’s Chromium. If it persists, check that the Akai is listed by',
+        )} <code>aconnect -i</code>.
+      </small>}
       <small>{t('Último MIDI', 'Last MIDI')}: {messageLabel}</small>
       {profile === 'akai-mpk-mini-mk2' && <>
         <div className="lab-control-row">
