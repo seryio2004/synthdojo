@@ -1238,3 +1238,9 @@ export function sampleDuration(idx: number): number {
   const gen = SAMPLE_GENERATORS[idx] ?? SAMPLE_GENERATORS[0];
   return gen(2000).length / 2000;
 }
+
+/** Renderiza un sample de fábrica (lo reutilizan otros simuladores, p. ej. el PO-33). */
+export function renderFactorySample(idx: number, sampleRate: number): Float32Array {
+  const gen = SAMPLE_GENERATORS[idx] ?? SAMPLE_GENERATORS[0];
+  return gen(sampleRate);
+}

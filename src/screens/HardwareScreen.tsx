@@ -23,6 +23,12 @@ import {
   DigitaktInteractiveBench,
   useDigitaktSimulator,
 } from '../components/simulators/DigitaktSimulator';
+import {
+  PocketOperatorBench,
+  PocketOperatorPanel,
+  usePocketOperatorSimulator,
+} from '../components/simulators/PocketOperatorSimulator';
+import { PO_MODEL_IDS, type PoModelId } from '../core/pocketOperatorState';
 import { HardwareBridgeBanner } from '../components/HardwareBridgeBanner';
 import {
   HARDWARE_SYNTHS,
@@ -59,10 +65,13 @@ export function HardwareScreen({
   const [simMode, setSimMode] = useState<'learn' | 'play'>('learn');
   const isVolcaPlay = synthId === 'volca-drum' && simMode === 'play';
   const isDigitaktPlay = synthId === 'digitakt-v2' && simMode === 'play';
-  const isSimPlay = isVolcaPlay || isDigitaktPlay;
+  const isPoPlay = synthId === 'pocket-operator' && simMode === 'play';
+  const isSimPlay = isVolcaPlay || isDigitaktPlay || isPoPlay;
   const volcaCtrl = useVolcaDrumSimulator(isVolcaPlay);
   const digitaktCtrl = useDigitaktSimulator(isDigitaktPlay);
   const [variantId, setVariantId] = useState<string>('po-33');
+  const poModelId: PoModelId = (PO_MODEL_IDS as string[]).includes(variantId) ? (variantId as PoModelId) : 'po-33';
+  const poCtrl = usePocketOperatorSimulator(isPoPlay, poModelId);
   const [selectedControlId, setSelectedControlId] = useState<string>(HARDWARE_SYNTHS[0].controls[0].id);
   const [activeSection, setActiveSection] = useState<string>('__ALL__');
   const [query, setQuery] = useState('');
@@ -201,7 +210,7 @@ export function HardwareScreen({
                   {item.brand}
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {(item.id === 'volca-drum' || item.id === 'digitakt-v2') && (
+                  {(item.id === 'volca-drum' || item.id === 'digitakt-v2' || item.id === 'pocket-operator') && (
                     <span
                       className="badge"
                       style={{
@@ -259,13 +268,15 @@ export function HardwareScreen({
         </div>
       )}
 
-      {(synthId === 'volca-drum' || synthId === 'digitakt-v2') && (
+      {(synthId === 'volca-drum' || synthId === 'digitakt-v2' || synthId === 'pocket-operator') && (
         <section className="panel-tight" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
             <span className="legend">
               {synthId === 'volca-drum'
                 ? t('KORG VOLCA DRUM · MODO DEL RENDER', 'KORG VOLCA DRUM · RENDER MODE')
-                : t('ELEKTRON DIGITAKT II · MODO DEL RENDER', 'ELEKTRON DIGITAKT II · RENDER MODE')}
+                : synthId === 'pocket-operator'
+                  ? t(`POCKET OPERATOR ${synth.name.toUpperCase()} · MODO DEL RENDER`, `POCKET OPERATOR ${synth.name.toUpperCase()} · RENDER MODE`)
+                  : t('ELEKTRON DIGITAKT II · MODO DEL RENDER', 'ELEKTRON DIGITAKT II · RENDER MODE')}
             </span>
             <p style={{ margin: '2px 0 0', fontSize: 13.5, color: 'var(--muted)' }}>
               {simMode === 'learn'
@@ -385,23 +396,27 @@ export function HardwareScreen({
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span className="mono" style={{ fontSize: 11, color: '#C8C3B8' }}>
-                {isDigitaktPlay
+                {isPoPlay
+                  ? `${poCtrl.state.current + 1} · STEP ${String((poCtrl.playhead ?? 0) + 1).padStart(2, '0')}/16`
+                  : isDigitaktPlay
                   ? `${digitaktCtrl.state.current} · STEP ${String(((digitaktCtrl.playhead ?? 0) % digitaktCtrl.state.patterns[digitaktCtrl.state.current].length) + 1).padStart(3, '0')}/${digitaktCtrl.state.patterns[digitaktCtrl.state.current].length}`
                   : `STEP ${String((isVolcaPlay ? (volcaCtrl.playhead ?? 0) : liveStep) + 1).padStart(2, '0')}/16`}
               </span>
               <button
                 type="button"
-                onClick={isDigitaktPlay ? digitaktCtrl.actions.play : isVolcaPlay ? volcaCtrl.togglePlay : () => setBenchRunning((r) => !r)}
+                onClick={isPoPlay ? poCtrl.actions.play : isDigitaktPlay ? digitaktCtrl.actions.play : isVolcaPlay ? volcaCtrl.togglePlay : () => setBenchRunning((r) => !r)}
                 className="live-pill"
                 style={{ cursor: 'pointer' }}
               >
-                {(isDigitaktPlay ? digitaktCtrl.state.playing : isVolcaPlay ? volcaCtrl.state.playing : benchRunning) ? <Pause size={11} /> : <Play size={11} />}
-                {isDigitaktPlay ? `${digitaktCtrl.state.tempo.toFixed(1)} BPM` : isVolcaPlay ? `${volcaCtrl.state.tempo} BPM` : '128 BPM'}
+                {(isPoPlay ? poCtrl.state.playing : isDigitaktPlay ? digitaktCtrl.state.playing : isVolcaPlay ? volcaCtrl.state.playing : benchRunning) ? <Pause size={11} /> : <Play size={11} />}
+                {isPoPlay ? `${poCtrl.state.bpm} BPM` : isDigitaktPlay ? `${digitaktCtrl.state.tempo.toFixed(1)} BPM` : isVolcaPlay ? `${volcaCtrl.state.tempo} BPM` : '128 BPM'}
               </button>
             </div>
           </div>
 
-          {isDigitaktPlay ? (
+          {isPoPlay ? (
+            <PocketOperatorBench imageUrl={synth.imageUrl} ctrl={poCtrl} />
+          ) : isDigitaktPlay ? (
             <DigitaktInteractiveBench imageUrl={synth.imageUrl} ctrl={digitaktCtrl} />
           ) : isVolcaPlay ? (
             <VolcaDrumInteractiveBench imageUrl={synth.imageUrl} ctrl={volcaCtrl} />
@@ -439,7 +454,9 @@ export function HardwareScreen({
           </div>
         </div>
 
-        {isDigitaktPlay ? (
+        {isPoPlay ? (
+          <PocketOperatorPanel ctrl={poCtrl} />
+        ) : isDigitaktPlay ? (
           <DigitaktInspectorPanel ctrl={digitaktCtrl} />
         ) : isVolcaPlay ? (
           <VolcaDrumInspectorPanel ctrl={volcaCtrl} />

@@ -26,6 +26,22 @@ export type Release = {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: '0.4.0',
+    date: '2026-12-19',
+    changes: [
+      {
+        type: 'feature',
+        es: 'Nuevo modo Usar / Testear para los 9 Pocket Operator (PO-12, 14, 16, 20, 24, 28, 32, 33 y 35) sobre su foto real: LCD viva, knobs A/B que giran, 16 sonidos propios de cada modelo, secuenciador de 16 pasos con P-Locks, 16 patrones encadenables, copia de patrones, volumen y presets de BPM.',
+        en: 'New Play / Test mode for all 9 Pocket Operators (PO-12, 14, 16, 20, 24, 28, 32, 33 and 35) on their real photo: live LCD, turning A/B knobs, 16 model-specific sounds, 16-step sequencer with P-Locks, 16 chainable patterns, pattern copy, volume and BPM presets.',
+      },
+      {
+        type: 'feature',
+        es: 'Funciones propias de cada modelo: 16 Punch-in FX, acentos y swing (PO-12/32), MORPH (PO-32), KEY y STYLE (PO-14/16), progresión de acordes (PO-20), SOLO (PO-24), GLIDE (PO-28), samples troceados con TRIM y grabación por micrófono (PO-33) y voces sintetizadas (PO-35).',
+        en: 'Model-specific features: 16 Punch-in FX, accents and swing (PO-12/32), MORPH (PO-32), KEY and STYLE (PO-14/16), chord progressions (PO-20), SOLO (PO-24), GLIDE (PO-28), sliced samples with TRIM and microphone recording (PO-33) and synthesized voices (PO-35).',
+      },
+    ],
+  },
+  {
     version: '0.3.0',
     date: '2026-12-19',
     changes: [

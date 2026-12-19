@@ -1,0 +1,273 @@
+/* ==========================================================================
+   POCKET OPERATOR — overlay interactivo sobre las fotos 1024×1024
+   Los PO no tienen LEDs: la LCD muestra el estado y los botones «mantenidos»
+   se dibujan hundidos.
+   ========================================================================== */
+
+.po-bench {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.po-overlay {
+  position: absolute;
+  inset: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.po-lcd {
+  position: absolute;
+  left: 34.4%;
+  top: 32.6%;
+  width: 30.9%;
+  height: 12.5%;
+  border-radius: 2px;
+  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.po-btn {
+  position: absolute;
+  width: 5.4%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  touch-action: none;
+}
+
+/* Capuchón del pulsador: se hunde al pulsarlo o cuando queda «mantenido» */
+.po-btn::before {
+  content: '';
+  position: absolute;
+  inset: 22%;
+  border-radius: 50%;
+  background: transparent;
+  transition: background 0.05s ease, box-shadow 0.05s ease;
+}
+
+.po-btn:hover::after,
+.po-btn:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: -4%;
+  border-radius: 50%;
+  border: 2px solid rgba(216, 255, 62, 0.85);
+  pointer-events: none;
+}
+
+.po-btn:focus-visible {
+  outline: none;
+}
+
+.po-btn:active::before,
+.po-btn.is-held::before,
+.po-btn.is-flash::before {
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.25) 70%);
+  box-shadow: 0 0 0 3px var(--po-color, #d8ff3e), 0 0 12px var(--po-color, #d8ff3e);
+}
+
+.po-btn.is-flash::before {
+  box-shadow: 0 0 0 2px var(--po-color, #d8ff3e);
+}
+
+.po-key.is-held::before {
+  animation: po-blink 0.5s steps(2, jump-none) infinite;
+}
+
+@keyframes po-blink {
+  100% {
+    box-shadow: none;
+  }
+}
+
+.po-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  z-index: 40;
+  transform: translateX(-50%);
+  padding: 3px 7px;
+  border: 1.5px solid #111;
+  border-radius: 4px;
+  background: #d8ff3e;
+  color: #111;
+  font-family: var(--font-body);
+  font-size: clamp(10.5px, 1.9cqw, 12.5px);
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: 2px 2px 0 #111;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.08s ease;
+}
+
+.po-btn:hover .po-tip,
+.po-btn:focus-visible .po-tip,
+.po-knob:hover .po-tip,
+.po-knob.active .po-tip {
+  opacity: 1;
+}
+
+/* Knobs A/B: disco de color con ranura que gira */
+.po-knob {
+  position: absolute;
+  width: 4.9%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+}
+
+.po-knob svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.po-knob.active {
+  cursor: grabbing;
+}
+
+.po-knob:hover svg,
+.po-knob:focus-visible svg,
+.po-knob.active svg {
+  filter: drop-shadow(0 0 4px rgba(216, 255, 62, 0.9));
+}
+
+.po-hint {
+  margin: 6px 2px 0;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+/* Panel */
+.po-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.po-panel-lcd {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 316 / 128;
+  border: 3px solid #1b1b1b;
+  border-radius: 4px;
+}
+
+.po-sound-grid {
+  margin-top: 6px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.po-sound {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 5px;
+  border: 2px solid var(--line-soft);
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.po-sound span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.po-sound em {
+  font-style: normal;
+  color: var(--muted);
+}
+
+.po-sound.active {
+  border-color: var(--line);
+  background: var(--acid);
+  color: #111;
+}
+
+.po-sound.muted {
+  opacity: 0.45;
+}
+
+.po-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.po-rec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 2px solid #d33;
+  background: rgba(221, 51, 51, 0.08);
+  font-size: 12px;
+}
+
+.po-rec-meter {
+  flex: 1 1 80px;
+  height: 6px;
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.po-rec-meter > span {
+  display: block;
+  height: 100%;
+  background: #d33;
+}
+
+.po-mission {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 7px 9px;
+  border: 2px solid var(--line-soft);
+  font-size: 12.5px;
+}
+
+.po-mission.done {
+  border-color: var(--success);
+  background: var(--success-soft);
+}
+
+.po-mission.current {
+  border-color: var(--line);
+  box-shadow: var(--shadow-hard-sm);
+}
+
+.po-cheats ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .po-key.is-held::before {
+    animation: none;
+  }
+}
