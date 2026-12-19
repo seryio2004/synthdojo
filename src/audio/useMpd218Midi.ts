@@ -53,7 +53,14 @@ export function useMpd218Midi(onEvent: (event: MpdMidiEvent) => void) {
 
   const handle = (data: Uint8Array) => {
     const message = parseMidiMessage(data);
-    if (!message) return;
+    const command = data[0] & 0xf0;
+    if (!message || message.type === 'programChange' || message.type === 'pitchBend') {
+      // Pad pressure (aftertouch) and clock are ignored; anything else is shown so unknown buttons can be identified.
+      if (command !== 0xa0 && command !== 0xd0 && data[0] < 0xf8) {
+        live.current.onEvent({ kind: 'unmapped', text: `MIDI ${Array.from(data, (byte) => byte.toString(16).padStart(2, '0').toUpperCase()).join(' ')}` });
+      }
+      return;
+    }
     const { map: current, learn: learning, onEvent: emit } = live.current;
     if (message.type === 'noteOn' || message.type === 'noteOff') {
       const on = message.type === 'noteOn';

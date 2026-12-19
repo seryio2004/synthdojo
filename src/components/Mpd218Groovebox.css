@@ -549,3 +549,11 @@
   stroke: #ff3b3b;
   stroke-width: 1.2;
 }
+
+.mpd-page.is-playing:not(.active) {
+  box-shadow: inset 0 -3px 0 #e53935;
+}
+
+.mpd-page.is-out {
+  opacity: 0.55;
+}

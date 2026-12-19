@@ -1,11 +1,15 @@
 /* Groovebox for the Akai MPD218, played like a Pocket Operator.
-   Pad Bank A = 16 steps of the selected sound, B = sounds and synth notes, C = patterns and functions.
-   Ctrl Bank A = selected sound, B = groove, C = synth. */
+   Pad Bank A = 16 steps of the selected page, B = sounds and synth notes, C = pages, patterns and transport.
+   Ctrl Bank A = selected sound, B = groove, C = synth.
+   Pads read like text: slot 0 is the top-left pad (PAD 13) and slot 15 the bottom-right one (PAD 4). */
 
 export type MpdBank = 'A' | 'B' | 'C';
 export const MPD_BANKS: readonly MpdBank[] = ['A', 'B', 'C'];
 
-export const MPD_STEPS = 16;
+/** Pads on the MPD218 (and steps per page). */
+export const MPD_PADS = 16;
+export const MPD_PAGES = 4;
+export const MPD_MAX_STEPS = MPD_PADS * MPD_PAGES;
 export const MPD_PATTERNS = 8;
 
 export type MpdTrackId = 'kick' | 'snare' | 'clap' | 'hat' | 'open' | 'tom' | 'rim' | 'perc' | 'synth';
@@ -33,9 +37,11 @@ export type MpdSynthParams = { wave: MpdWave; attack: number; release: number; e
 export type MpdGlobal = { tempo: number; swing: number; length: number; delayMix: number; delayTime: number; volume: number };
 
 export type MpdState = {
-  /** [pattern][track][step] */
+  /** [pattern][track][step], 64 steps per track */
   patterns: MpdStep[][][];
   pattern: number;
+  /** Page of 16 steps that Pad Bank A edits (0–3). */
+  page: number;
   track: number;
   synthNote: number;
   tracks: MpdTrackParams[];
@@ -48,8 +54,7 @@ export type MpdState = {
 
 export type MpdEffect =
   | { type: 'play'; track: number; note: number; velocity: number }
-  | { type: 'transport' }
-  | { type: 'tap' };
+  | { type: 'transport' };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -58,7 +63,7 @@ function emptyStep(): MpdStep {
 }
 
 function emptyPattern(): MpdStep[][] {
-  return MPD_TRACKS.map(() => Array.from({ length: MPD_STEPS }, emptyStep));
+  return MPD_TRACKS.map(() => Array.from({ length: MPD_MAX_STEPS }, emptyStep));
 }
 
 const DEFAULT_TRACK: MpdTrackParams = { tune: 0, decay: 0.5, tone: 0.75, resonance: 0.15, drive: 0, level: 0.8 };
@@ -79,6 +84,7 @@ export function createMpdState(): MpdState {
   return {
     patterns,
     pattern: 0,
+    page: 0,
     track: 0,
     synthNote: SYNTH_ROOT,
     tracks: MPD_TRACKS.map((track) => ({
@@ -100,8 +106,14 @@ function updateSteps(state: MpdState, update: (steps: MpdStep[]) => MpdStep[], t
   return { ...state, patterns };
 }
 
-export function synthPadNote(pad: number) {
-  return SYNTH_ROOT + MPD_SCALE[pad - 8];
+/** Reading-order slot of a hardware pad (0 = PAD 1, bottom left). It is its own inverse. */
+export function padSlot(pad: number) {
+  return (3 - Math.floor(pad / 4)) * 4 + (pad % 4);
+}
+
+/** Note of a synth slot (8–15) in Pad Bank B. */
+export function synthPadNote(slot: number) {
+  return SYNTH_ROOT + MPD_SCALE[slot - 8];
 }
 
 /** Writes a step for the selected track; synth steps take the current note. */
@@ -120,58 +132,91 @@ function writeStep(state: MpdState, step: number, velocity: number): MpdState {
     ? { on: true, note: state.synthNote, velocity } : current));
 }
 
-export type MpdPadContext = { playing: boolean; recordStep: number | null; random?: () => number };
+export type MpdPadContext = { playing: boolean; recordStep: number | null };
 
-/** What a pad does in each Pad Bank. Pads are numbered 0–15 like the hardware's PAD 1–16 (PAD 1 bottom left). */
+/** Selecting a page past the pattern length extends the pattern to include it. */
+export function selectPage(state: MpdState, page: number): MpdState {
+  const length = Math.max(state.global.length, (page + 1) * MPD_PADS);
+  return { ...state, page, global: { ...state.global, length } };
+}
+
+export function randomizeTrack(state: MpdState, random: () => number = Math.random): MpdState {
+  const first = state.page * MPD_PADS;
+  return updateSteps(state, (steps) => steps.map((step, index) => {
+    if (index < first || index >= first + MPD_PADS) return step;
+    const on = random() < 0.32;
+    return { on, velocity: 70 + Math.round(random() * 57), note: state.track === SYNTH_TRACK
+      ? SYNTH_ROOT + MPD_SCALE[Math.floor(random() * MPD_SCALE.length)] : state.synthNote };
+  }));
+}
+
+export function clearTrack(state: MpdState): MpdState {
+  return updateSteps(state, (steps) => steps.map(emptyStep));
+}
+
+export function clearPattern(state: MpdState): MpdState {
+  return { ...state, patterns: state.patterns.map((pattern, p) => p === state.pattern ? emptyPattern() : pattern) };
+}
+
+export function duplicatePattern(state: MpdState): MpdState {
+  const target = (state.pattern + 1) % MPD_PATTERNS;
+  const copy = state.patterns[state.pattern].map((steps) => steps.map((step) => ({ ...step })));
+  return { ...state, pattern: target, patterns: state.patterns.map((pattern, p) => p === target ? copy : pattern) };
+}
+
+/** Copies the current page of every sound onto the next page and moves there. */
+export function copyPage(state: MpdState): MpdState {
+  const target = (state.page + 1) % MPD_PAGES;
+  const from = state.page * MPD_PADS;
+  const to = target * MPD_PADS;
+  const patterns = state.patterns.map((pattern, p) => p !== state.pattern ? pattern
+    : pattern.map((steps) => steps.map((step, index) => index >= to && index < to + MPD_PADS
+      ? { ...steps[from + index - to] } : step)));
+  return selectPage({ ...state, patterns }, target);
+}
+
+/** What a hardware pad (0 = PAD 1) does in each Pad Bank. */
 export function pressMpdPad(state: MpdState, bank: MpdBank, pad: number, rawVelocity: number, context: MpdPadContext) {
   const velocity = state.fullLevel ? 127 : clamp(Math.round(rawVelocity), 1, 127);
+  const slot = padSlot(pad);
   const effects: MpdEffect[] = [];
   let next = state;
 
   if (bank === 'A') {
-    const wasOn = state.patterns[state.pattern][state.track][pad].on;
-    next = toggleStep(state, pad, velocity);
-    const step = next.patterns[next.pattern][next.track][pad];
+    const index = state.page * MPD_PADS + slot;
+    const wasOn = state.patterns[state.pattern][state.track][index].on;
+    next = toggleStep(state, index, velocity);
+    const step = next.patterns[next.pattern][next.track][index];
     if (!context.playing && step.on && (!wasOn || state.track === SYNTH_TRACK)) {
       effects.push({ type: 'play', track: next.track, note: step.note, velocity });
     }
   } else if (bank === 'B') {
-    next = pad < 8 ? { ...state, track: pad } : { ...state, track: SYNTH_TRACK, synthNote: synthPadNote(pad) };
+    next = slot < 8 ? { ...state, track: slot } : { ...state, track: SYNTH_TRACK, synthNote: synthPadNote(slot) };
     effects.push({ type: 'play', track: next.track, note: next.synthNote, velocity });
     if (next.recording && context.playing && context.recordStep !== null) next = writeStep(next, context.recordStep, velocity);
-  } else {
-    const random = context.random ?? Math.random;
-    if (pad < 8) next = { ...state, pattern: pad };
-    else if (pad === 8) effects.push({ type: 'transport' });
-    else if (pad === 9) next = { ...state, recording: !state.recording };
-    else if (pad === 10) next = { ...state, mutes: state.mutes.map((muted, t) => t === state.track ? !muted : muted) };
-    else if (pad === 11) {
-      next = updateSteps(state, (steps) => steps.map(() => {
-        const on = random() < (state.track === 0 ? 0.3 : 0.35);
-        return { on, velocity: 70 + Math.round(random() * 57), note: state.track === SYNTH_TRACK
-          ? SYNTH_ROOT + MPD_SCALE[Math.floor(random() * MPD_SCALE.length)] : state.synthNote };
-      }));
-    } else if (pad === 12) next = updateSteps(state, (steps) => steps.map(emptyStep));
-    else if (pad === 13) {
-      next = { ...state, patterns: state.patterns.map((pattern, p) => p === state.pattern ? emptyPattern() : pattern) };
-    } else if (pad === 14) {
-      const target = (state.pattern + 1) % MPD_PATTERNS;
-      const copy = state.patterns[state.pattern].map((steps) => steps.map((step) => ({ ...step })));
-      next = { ...state, pattern: target, patterns: state.patterns.map((pattern, p) => p === target ? copy : pattern) };
-    } else if (pad === 15) effects.push({ type: 'tap' });
-  }
+  } else if (slot < 4) next = selectPage(state, slot);
+  else if (slot < 12) next = { ...state, pattern: slot - 4 };
+  else if (slot === 12) effects.push({ type: 'transport' });
+  else if (slot === 13) next = { ...state, recording: !state.recording };
+  else if (slot === 14) next = { ...state, mutes: state.mutes.map((muted, t) => t === state.track ? !muted : muted) };
+  else next = copyPage(state);
   return { state: next, effects };
 }
 
-/** Which of the 16 pads should be lit in a bank. */
+/** Which hardware pads (0 = PAD 1) should be lit in a bank. */
 export function mpdLeds(state: MpdState, bank: MpdBank, playhead: number | null, playing: boolean): boolean[] {
-  return Array.from({ length: MPD_STEPS }, (_, pad) => {
-    if (bank === 'A') return state.patterns[state.pattern][state.track][pad].on !== (playhead === pad);
-    if (bank === 'B') return pad < 8 ? state.track === pad : state.track === SYNTH_TRACK && state.synthNote === synthPadNote(pad);
-    if (pad < 8) return state.pattern === pad;
-    if (pad === 8) return playing;
-    if (pad === 9) return state.recording;
-    if (pad === 10) return state.mutes[state.track];
+  return Array.from({ length: MPD_PADS }, (_, pad) => {
+    const slot = padSlot(pad);
+    if (bank === 'A') {
+      const index = state.page * MPD_PADS + slot;
+      return state.patterns[state.pattern][state.track][index].on !== (playhead === index);
+    }
+    if (bank === 'B') return slot < 8 ? state.track === slot : state.track === SYNTH_TRACK && state.synthNote === synthPadNote(slot);
+    if (slot < 4) return state.page === slot;
+    if (slot < 12) return state.pattern === slot - 4;
+    if (slot === 12) return playing;
+    if (slot === 13) return state.recording;
+    if (slot === 14) return state.mutes[state.track];
     return false;
   });
 }
@@ -247,7 +292,7 @@ export const MPD_KNOB_BANKS: readonly { id: MpdBank; es: string; en: string; kno
   { id: 'B', es: 'Groove', en: 'Groove', knobs: [
     globalKnob('tempo', 'Tempo', 'Tempo', 60, 200, (value) => `${value} BPM`, 141),
     globalKnob('swing', 'Swing', 'Swing', 50, 62, (value) => value <= 50 ? 'Off' : `${value}%`, 13),
-    globalKnob('length', 'Pasos', 'Steps', 1, 16, (value) => String(value), 16),
+    globalKnob('length', 'Pasos', 'Steps', 1, MPD_MAX_STEPS, (value) => String(value), MPD_MAX_STEPS),
     globalKnob('delayMix', 'Delay', 'Delay', 0, 0.6, (value) => pct(value / 0.6)),
     globalKnob('delayTime', 'Tiempo delay', 'Delay time', 0, 3, (value) => DELAY_TIMES[value] ?? '1/8', 4),
     globalKnob('volume', 'Volumen', 'Volume', 0, 1, pct),
@@ -303,7 +348,7 @@ export function detectMpd218(name: string) {
 export function mpdPadFromNote(map: MpdMidiMap, note: number): { bank: MpdBank; pad: number } | null {
   for (let bank = 0; bank < 3; bank += 1) {
     const pad = note - map.padBase[bank];
-    if (pad >= 0 && pad < MPD_STEPS) return { bank: MPD_BANKS[bank], pad };
+    if (pad >= 0 && pad < MPD_PADS) return { bank: MPD_BANKS[bank], pad };
   }
   return null;
 }
@@ -333,14 +378,17 @@ export function parseMpdState(json: string | null): MpdState | null {
     const base = createMpdState();
     const validPatterns = Array.isArray(saved.patterns) && saved.patterns.length === MPD_PATTERNS
       && saved.patterns.every((pattern) => Array.isArray(pattern) && pattern.length === MPD_TRACKS.length
-        && pattern.every((steps) => Array.isArray(steps) && steps.length === MPD_STEPS
+        && pattern.every((steps) => Array.isArray(steps) && (steps.length === MPD_PADS || steps.length === MPD_MAX_STEPS)
           && steps.every((step) => typeof step?.on === 'boolean' && Number.isFinite(step.note) && Number.isFinite(step.velocity))));
     if (!validPatterns) return null;
     const tracks = Array.isArray(saved.tracks) && saved.tracks.length === MPD_TRACKS.length ? saved.tracks : base.tracks;
     return {
       ...base,
-      patterns: saved.patterns,
+      // Patterns saved before 64-step support had 16 steps: pad them with empty steps.
+      patterns: saved.patterns.map((pattern) => pattern.map((steps) => [
+        ...steps, ...Array.from({ length: MPD_MAX_STEPS - steps.length }, emptyStep)])),
       pattern: clamp(Math.round(saved.pattern) || 0, 0, MPD_PATTERNS - 1),
+      page: clamp(Math.round(saved.page) || 0, 0, MPD_PAGES - 1),
       track: clamp(Math.round(saved.track) || 0, 0, MPD_TRACKS.length - 1),
       synthNote: Number.isFinite(saved.synthNote) ? saved.synthNote : base.synthNote,
       tracks: tracks.map((params, index) => ({ ...base.tracks[index], ...params })),

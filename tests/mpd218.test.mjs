@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadCore } from './load-core.mjs';
 const {
-  MPD_DEFAULT_MAP, MPD_KNOB_BANKS, SYNTH_TRACK, createMpdState, detectMpd218, isValidMpdMap, mpdKnobFromCc, mpdLeds,
-  mpdPadFromNote, parseMpdState, pressMpdPad, setMpdKnob, synthPadNote,
+  MPD_DEFAULT_MAP, MPD_KNOB_BANKS, SYNTH_TRACK, clearPattern, clearTrack, createMpdState, detectMpd218, duplicatePattern,
+  isValidMpdMap, mpdKnobFromCc, mpdLeds, mpdPadFromNote, padSlot, parseMpdState, pressMpdPad, randomizeTrack, setMpdKnob,
+  synthPadNote,
 } = loadCore('mpd218');
 const idle = { playing: false, recordStep: null };
 
@@ -21,70 +22,101 @@ test('MPD218 detection and default pad/knob map', () => {
   assert.ok(!isValidMpdMap({ padBase: [36, 52], knobs: [] }));
 });
 
-test('Bank A pads write steps of the selected sound and light the LEDs', () => {
+// Hardware pad (0 = PAD 1, bottom left) for a reading-order slot (0 = top left).
+const pad = (slot) => padSlot(slot);
+
+test('pads read like text: PAD 13 is slot 0 and PAD 4 is slot 15', () => {
+  assert.deepEqual([padSlot(12), padSlot(15), padSlot(0), padSlot(3)], [0, 3, 12, 15]);
+  for (let p = 0; p < 16; p += 1) assert.equal(padSlot(padSlot(p)), p);
+});
+
+test('Bank A pads write the steps of the selected page from the top left', () => {
   let state = createMpdState();
   assert.equal(state.patterns[0][0][1].on, false);
-  const result = pressMpdPad(state, 'A', 1, 90, idle);
+  const result = pressMpdPad(state, 'A', pad(1), 90, idle);
   state = result.state;
-  assert.equal(state.patterns[0][0][1].on, true);
+  assert.equal(state.patterns[0][0][1].on, true, 'the second pad of the top row is step 2');
   assert.equal(state.patterns[0][0][1].velocity, 90);
   assert.deepEqual(result.effects, [{ type: 'play', track: 0, note: 48, velocity: 90 }]);
-  assert.equal(pressMpdPad(state, 'A', 1, 90, { playing: true, recordStep: 3 }).effects.length, 0);
+  assert.equal(pressMpdPad(state, 'A', pad(1), 90, { playing: true, recordStep: 3 }).effects.length, 0);
   const leds = mpdLeds(state, 'A', null, false);
-  assert.deepEqual(leds.slice(0, 5), [true, true, false, false, true]);
-  assert.equal(mpdLeds(state, 'A', 1, true)[1], false, 'the playhead blinks over lit steps');
-  state = pressMpdPad(state, 'A', 1, 90, idle).state;
+  assert.deepEqual([0, 1, 2, 3, 4].map((slot) => leds[pad(slot)]), [true, true, false, false, true]);
+  assert.equal(mpdLeds(state, 'A', 1, true)[pad(1)], false, 'the playhead blinks over lit steps');
+  state = pressMpdPad(state, 'A', pad(1), 90, idle).state;
   assert.equal(state.patterns[0][0][1].on, false);
+});
+
+test('64 steps: Bank C pages, length and page copy', () => {
+  let state = createMpdState();
+  assert.equal(state.patterns[0][0].length, 64);
+  state = pressMpdPad(state, 'C', pad(2), 100, idle).state;
+  assert.deepEqual([state.page, state.global.length], [2, 48]);
+  state = pressMpdPad(state, 'A', pad(0), 100, idle).state;
+  assert.equal(state.patterns[0][0][32].on, true);
+  assert.equal(mpdLeds(state, 'A', null, false)[pad(0)], true);
+  assert.equal(mpdLeds(state, 'C', null, false)[pad(2)], true);
+  state = pressMpdPad(state, 'C', pad(15), 100, idle).state;
+  assert.deepEqual([state.page, state.global.length], [3, 64]);
+  assert.equal(state.patterns[0][0][48].on, true, 'page 3 copied onto page 4');
+  state = pressMpdPad(state, 'C', pad(0), 100, idle).state;
+  assert.deepEqual([state.page, state.global.length], [0, 64], 'going back keeps the length');
+  state = setMpdKnob(state, 'B', 2, 1);
+  assert.equal(state.global.length, 64);
+  state = setMpdKnob(state, 'B', 2, 0);
+  assert.equal(state.global.length, 1);
 });
 
 test('Bank B selects sounds and synth notes; synth steps keep their own note', () => {
   let state = createMpdState();
-  state = pressMpdPad(state, 'B', 1, 100, idle).state;
+  state = pressMpdPad(state, 'B', pad(1), 100, idle).state;
   assert.equal(state.track, 1);
-  const synth = pressMpdPad(state, 'B', 12, 100, idle);
+  const synth = pressMpdPad(state, 'B', pad(12), 100, idle);
   state = synth.state;
   assert.equal(state.track, SYNTH_TRACK);
   assert.equal(state.synthNote, synthPadNote(12));
   assert.equal(state.synthNote, 55);
   assert.deepEqual(synth.effects, [{ type: 'play', track: SYNTH_TRACK, note: 55, velocity: 100 }]);
-  state = pressMpdPad(state, 'A', 1, 100, idle).state;
+  state = pressMpdPad(state, 'A', pad(1), 100, idle).state;
   assert.equal(state.patterns[0][SYNTH_TRACK][1].note, 55);
-  state = pressMpdPad(state, 'B', 8, 100, idle).state;
-  state = pressMpdPad(state, 'A', 1, 100, idle).state;
+  state = pressMpdPad(state, 'B', pad(8), 100, idle).state;
+  state = pressMpdPad(state, 'A', pad(1), 100, idle).state;
   assert.deepEqual([state.patterns[0][SYNTH_TRACK][1].on, state.patterns[0][SYNTH_TRACK][1].note], [true, 48]);
-  assert.deepEqual(mpdLeds(state, 'B', null, false).map(Number), [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+  const leds = mpdLeds(state, 'B', null, false);
+  assert.deepEqual(Array.from({ length: 16 }, (_, slot) => Number(leds[pad(slot)])), [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
 });
 
 test('live recording writes the quantized step while playing', () => {
   let state = { ...createMpdState(), recording: true };
-  state = pressMpdPad(state, 'B', 5, 77, { playing: true, recordStep: 7 }).state;
-  assert.deepEqual(state.patterns[0][5][7], { on: true, note: 48, velocity: 77 });
-  state = pressMpdPad({ ...state, fullLevel: true }, 'B', 5, 10, { playing: true, recordStep: 9 }).state;
+  state = pressMpdPad(state, 'B', pad(5), 77, { playing: true, recordStep: 40 }).state;
+  assert.deepEqual(state.patterns[0][5][40], { on: true, note: 48, velocity: 77 });
+  state = pressMpdPad({ ...state, fullLevel: true }, 'B', pad(5), 10, { playing: true, recordStep: 9 }).state;
   assert.equal(state.patterns[0][5][9].velocity, 127);
 });
 
-test('Bank C patterns and functions', () => {
+test('Bank C patterns, transport and screen functions', () => {
   let state = createMpdState();
-  const random = () => 0.1;
-  assert.deepEqual(pressMpdPad(state, 'C', 8, 100, idle).effects, [{ type: 'transport' }]);
-  assert.deepEqual(pressMpdPad(state, 'C', 15, 100, idle).effects, [{ type: 'tap' }]);
-  state = pressMpdPad(state, 'C', 9, 100, idle).state;
+  assert.deepEqual(pressMpdPad(state, 'C', pad(12), 100, idle).effects, [{ type: 'transport' }]);
+  state = pressMpdPad(state, 'C', pad(13), 100, idle).state;
   assert.equal(state.recording, true);
-  state = pressMpdPad(state, 'C', 10, 100, idle).state;
+  state = pressMpdPad(state, 'C', pad(14), 100, idle).state;
   assert.equal(state.mutes[0], true);
-  state = pressMpdPad(state, 'C', 14, 100, idle).state;
+  state = pressMpdPad(state, 'C', pad(9), 100, idle).state;
+  assert.equal(state.pattern, 5);
+  state = pressMpdPad(state, 'C', pad(4), 100, idle).state;
+  assert.equal(state.pattern, 0);
+  state = duplicatePattern(state);
   assert.equal(state.pattern, 1);
   assert.deepEqual(state.patterns[1], state.patterns[0]);
-  state = pressMpdPad(state, 'C', 12, 100, idle).state;
+  state = clearTrack(state);
   assert.ok(state.patterns[1][0].every((step) => !step.on));
   assert.ok(state.patterns[0][0][0].on, 'clearing a copy leaves the original');
-  state = pressMpdPad(state, 'C', 11, 100, { ...idle, random }).state;
-  assert.ok(state.patterns[1][0].every((step) => step.on));
-  state = pressMpdPad(state, 'C', 13, 100, idle).state;
+  state = randomizeTrack(state, () => 0.1);
+  assert.ok(state.patterns[1][0].slice(0, 16).every((step) => step.on));
+  assert.ok(state.patterns[1][0].slice(16).every((step) => !step.on), 'random only fills the current page');
+  state = clearPattern(state);
   assert.ok(state.patterns[1].every((steps) => steps.every((step) => !step.on)));
-  state = pressMpdPad(state, 'C', 0, 100, idle).state;
-  assert.equal(state.pattern, 0);
-  assert.deepEqual(mpdLeds(state, 'C', null, true).map(Number), [1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0]);
+  const leds = mpdLeds({ ...state, pattern: 0 }, 'C', null, true);
+  assert.deepEqual(Array.from({ length: 16 }, (_, slot) => Number(leds[pad(slot)])), [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0]);
 });
 
 test('knob banks cover 18 parameters with stepped controls', () => {
@@ -114,6 +146,12 @@ test('knob banks cover 18 parameters with stepped controls', () => {
 test('saved state round-trips and rejects broken data', () => {
   const state = pressMpdPad(createMpdState(), 'A', 2, 99, idle).state;
   assert.deepEqual(parseMpdState(JSON.stringify(state)), state);
+  const old = { ...state, patterns: state.patterns.map((pattern) => pattern.map((steps) => steps.slice(0, 16))) };
+  delete old.page;
+  const migrated = parseMpdState(JSON.stringify(old));
+  assert.equal(migrated.patterns[0][0].length, 64, 'old 16-step patterns grow to 64 steps');
+  assert.deepEqual(migrated.patterns[0][0].slice(0, 16), state.patterns[0][0].slice(0, 16));
+  assert.equal(migrated.page, 0);
   assert.equal(parseMpdState('{"patterns": []}'), null);
   assert.equal(parseMpdState('nope'), null);
   assert.equal(parseMpdState(null), null);
