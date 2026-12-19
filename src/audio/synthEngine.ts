@@ -42,6 +42,8 @@ type ActiveVoice = {
   midi: number;
   source: NoteSource;
   patch: SynthPatch;
+  /** Momento (AudioContext) en que la envolvente llega al sustain. */
+  sustainAt: number;
 };
 
 /**
@@ -238,6 +240,7 @@ class SynthEngine {
       midi,
       source,
       patch,
+      sustainAt: now + Math.max(0.004, patch.attack) + Math.max(0.02, patch.decay),
     };
     this.connectLfo(voice, patch);
     this.updateLfoDepth(voice, patch, now);
@@ -307,6 +310,11 @@ class SynthEngine {
         v.filter.frequency.setTargetAtTime(patch.filterCutoff, now, 0.02);
       }
       v.filter.Q.setTargetAtTime(patch.filterResonance, now, 0.02);
+      // Sustain en vivo: la nota mantenida sigue la perilla una vez pasada la fase de decay.
+      if (v.patch.sustain !== patch.sustain && now >= v.sustainAt) {
+        v.ampGain.gain.cancelScheduledValues(now);
+        v.ampGain.gain.setTargetAtTime(Math.max(0.0001, patch.sustain), now, 0.02);
+      }
       v.lfo.frequency.setTargetAtTime(patch.lfoRate, now, 0.02);
       if (v.patch.lfoTarget !== patch.lfoTarget) this.connectLfo(v, patch);
       this.updateLfoDepth(v, patch, now);

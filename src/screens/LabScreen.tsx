@@ -227,6 +227,7 @@ export function LabScreen({
               imageUrl="./synths/akai-mpk-mini-mk2.jpg"
               patch={patch}
               knobBank={midi.bank}
+              onKnobBankChange={midi.setBank}
               padBank={padBank}
               onPadBankChange={setPadBank}
               padMode={padMode}

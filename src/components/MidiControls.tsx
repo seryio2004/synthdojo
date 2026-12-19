@@ -129,8 +129,8 @@ export function MidiControls({
               'Select the same Prog 1–4 that is active on the Akai. Choose a bank on the web and turn K1–K8. The web also accepts CC 1–8 and CC 70–77. If the vertical joystick shares a CC with a knob, assign it CC16 for LFO Depth in Prog 1, 3 or 4.',
             )}</li>
             <li>{t(
-              'Con CC y Prog Change apagados los pads tocan notas. Usa Bank A/B para acceder a los otros ocho pads. Octave, Arp, Tap Tempo, Full Level, Note Repeat y Prog Select se manejan en el Akai.',
-              'With CC and Prog Change off, the pads play notes. Use Bank A/B to access the other eight pads. Octave, Arp, Tap Tempo, Full Level, Note Repeat, and Prog Select are handled by the Akai.',
+              'Con CC y Prog Change apagados los pads tocan notas. Usa Bank A/B para acceder a los otros ocho pads. En el visor funcionan todos los botones: ARP ON/OFF (mantenlo pulsado y toca una tecla para elegir división, modo, LATCH, octavas y swing), TAP TEMPO, OCTAVE, FULL LEVEL, NOTE REPEAT, PROG CHANGE y PROG SELECT + PAD 5–8 para cambiar de banco de perillas.',
+              'With CC and Prog Change off, the pads play notes. Use Bank A/B to access the other eight pads. Every button works in the viewer: ARP ON/OFF (hold it and press a key to pick division, mode, LATCH, octaves and swing), TAP TEMPO, OCTAVE, FULL LEVEL, NOTE REPEAT, PROG CHANGE and PROG SELECT + PAD 5–8 to switch knob banks.',
             )}</li>
             {padSequencer !== undefined && <li>{t(
               'Para editar el patrón, activa Pads → secuenciador en el Laboratorio. Pulsa los pads A y B para activar o silenciar pasos. Usa Aprender pads MIDI si tu programa usa otras notas.',
