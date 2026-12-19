@@ -315,3 +315,21 @@
   padding: 3px 0;
   color: var(--muted);
 }
+
+.po-midi-profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.po-learn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.po-learn .chip {
+  font-size: 11px;
+}

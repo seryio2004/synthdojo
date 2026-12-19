@@ -31,9 +31,11 @@ export type MpdMidiEvent =
   | { kind: 'knob'; bank: MpdBank; knob: number; value: number; controller: number; channel: number }
   | { kind: 'unmapped'; text: string };
 
-export function useMpd218Midi(onEvent: (event: MpdMidiEvent) => void) {
+/** `sharedAccess` lets a parent that already asked for MIDI hand its access over instead of asking again. */
+export function useMpd218Midi(onEvent: (event: MpdMidiEvent) => void, sharedAccess: MIDIAccess | null = null) {
   const supported = typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function';
-  const [access, setAccess] = useState<MIDIAccess | null>(null);
+  const [ownAccess, setAccess] = useState<MIDIAccess | null>(null);
+  const access = sharedAccess ?? ownAccess;
   const [request, setRequest] = useState<'idle' | 'connecting' | 'denied'>('idle');
   const [error, setError] = useState<string | null>(null);
   const [devices, setDevices] = useState<string[]>([]);
